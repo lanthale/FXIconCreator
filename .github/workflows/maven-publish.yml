@@ -1,5 +1,5 @@
-# This workflow will build a Java project with Maven
-# For more information see: https://help.github.com/actions/language-and-framework-guides/building-and-testing-java-with-maven
+# Builds the installers for macOS (Apple silicon), Windows and Linux.
+# A tag uploads them to its GitHub release. A manual start only attaches them to the run, for testing.
 
 name: Java CI with Maven
 
@@ -7,127 +7,106 @@ on:
   push:
     tags:
     - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
 
-  build-osx-arm:
-    
-    runs-on: macos-latest
+  build:
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: macos-latest
+          installer: dmg
+          image: FXIconCreator.app/Contents
+          launcher: MacOS/FXIconCreator
+          java: runtime/Contents/Home/bin/java
+          ai: app/ai
+        - os: windows-latest
+          installer: msi
+          image: FXIconCreator
+          launcher: FXIconCreator.exe
+          java: runtime/bin/java.exe
+          ai: app/ai
+        # The binary needs at least the glibc of the system it was built on, so not the newest one.
+        - os: ubuntu-22.04
+          installer: deb
+          image: FXIconCreator
+          launcher: bin/FXIconCreator
+          java: lib/runtime/bin/java
+          ai: lib/app/ai
+
+    runs-on: ${{ matrix.os }}
+
+    defaults:
+      run:
+        shell: bash
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up JDK 27
-      uses: actions/setup-java@v6
+    - uses: actions/checkout@v7
+
+    - name: Set up GraalVM
+      uses: graalvm/setup-graalvm@v1
       with:
-        distribution: 'zulu' # See 'Supported distributions' for available options
-        java-version: '27'
-        architecture: 'aarch64' # defaults to 'x64'
+        distribution: 'graalvm-community' # the license of Oracle GraalVM does not fit the GPL
+        version: '25.6'
+        java-version: '25'
         cache: 'maven'
-
-    - name: Cache Maven packages
-      uses: actions/cache@v4
-      with:
-        path: ~/.m2
-        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-        restore-keys: ${{ runner.os }}-m2
-
-    - name: Build with Maven
-      run: mvn clean install -Ppackage -f FXIconCreator/pom.xml
-        
-    - name: Get release
-      id: get_release
-      uses: bruceadams/get-release@v1.3.2
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-
-    - name: Build with Maven
-      run: for f in FXIconCreator/target/*.dmg; do mv "$f" "$(echo "$f" | sed s/FXIconCreator-/FXIconCreator_aarch64-/)"; done
-      
-    - name: Upload Release Asset OSX
-      id: upload-release-asset 
-      uses: csexton/release-asset-action@v3
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        pattern: FXIconCreator/target/*.dmg
-        release-url: ${{ steps.get_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps 
         github-token: ${{ secrets.GITHUB_TOKEN }}
 
-  build-win:
+    - name: Install GTK
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential zlib1g-dev libgtk-3-dev libxtst-dev libgl1-mesa-dev xvfb fakeroot
 
-    runs-on: windows-latest
+    - name: Build
+      if: runner.os != 'Linux'
+      run: mvn -B clean package -Ppackage
 
-    steps:
-    - uses: actions/checkout@v4
-    - name: Set up JDK 27
-      uses: actions/setup-java@v6
-      with:
-        distribution: 'zulu' # See 'Supported distributions' for available options
-        java-version: '27'
-        architecture: 'x64' # defaults to 'x64'
-        cache: 'maven'
+    - name: Build on a virtual display
+      if: runner.os == 'Linux'
+      run: xvfb-run -a mvn -B clean package -Ppackage
 
-    - name: Cache Maven packages
-      uses: actions/cache@v3
-      with:
-        path: ~/.m2
-        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-        restore-keys: ${{ runner.os }}-m2
-
-    - name: Build with Maven
-      run: mvn clean install -Ppackage -f FXIconCreator/pom.xml
-    - name: Get release
-      id: get_release
-      uses: bruceadams/get-release@v1.3.2
+    - name: Start the app and the AI worker
       env:
-        GITHUB_TOKEN: ${{ github.token }}
-    
-    - name: Upload Release Asset Win
-      id: upload-release-asset 
-      uses: csexton/release-asset-action@v3
+        IMAGE: FXIconCreator/target/installer/${{ matrix.image }}
+        LAUNCHER: ${{ matrix.launcher }}
+        JAVA: ${{ matrix.java }}
+        AI: ${{ matrix.ai }}
+      run: |
+        START=""
+        if [ "$RUNNER_OS" = "Linux" ]; then START="xvfb-run -a"; fi
+        $START "$IMAGE/$LAUNCHER" > app.log 2>&1 &
+        APP=$!
+        sleep 20
+        cat app.log
+        kill -0 $APP
+        if grep -q "Exception" app.log; then exit 1; fi
+        kill $APP || true
+        echo '{"id":1,"cmd":"probe"}' | "$IMAGE/$JAVA" -Xmx512m --enable-native-access=ALL-UNNAMED \
+          -cp "$IMAGE/$AI/*" at.itarchitects.fxiconai.Worker models | tee worker.log
+        grep -q '"type":"result"' worker.log
+
+    - name: Add the processor to the name of the macOS installer
+      if: runner.os == 'macOS'
+      run: for f in FXIconCreator/target/*.dmg; do mv "$f" "${f/FXIconCreator-/FXIconCreator_aarch64-}"; done
+
+    - name: Keep the installer
+      uses: actions/upload-artifact@v7
+      with:
+        name: installer-${{ matrix.installer }}
+        path: FXIconCreator/target/*.${{ matrix.installer }}
+        if-no-files-found: error
+
+    - name: Upload to the release
+      if: github.ref_type == 'tag'
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        pattern: FXIconCreator\target\*.msi
-        release-url: ${{ steps.get_release.outputs.upload_url }}
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-
-
-  build-linux:
-
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v4
-    - name: Set up JDK 27
-      uses: actions/setup-java@v6
-      with:
-        distribution: 'zulu' # See 'Supported distributions' for available options
-        java-version: '27'
-        architecture: 'x64' # defaults to 'x64'
-        cache: 'maven'
-
-    - name: Cache Maven packages
-      uses: actions/cache@v4
-      with:
-        path: ~/.m2
-        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-        restore-keys: ${{ runner.os }}-m2
-
-    - name: Build with Maven
-      run: mvn clean install -Ppackage -f FXIconCreator/pom.xml
-    - name: Get release
-      id: get_release
-      uses: bruceadams/get-release@v1.3.2
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-
-    - name: Upload Release Asset Linux
-      id: upload-release-asset 
-      uses: csexton/release-asset-action@v3
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        pattern: FXIconCreator/target/*.deb
-        release-url: ${{ steps.get_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps 
-        github-token: ${{ secrets.GITHUB_TOKEN }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.ref_name }}
+        INSTALLER: ${{ matrix.installer }}
+      run: gh release upload "$TAG" FXIconCreator/target/*."$INSTALLER" --clobber
