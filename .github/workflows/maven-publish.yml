@@ -88,8 +88,10 @@ jobs:
         kill -0 $APP
         if grep -q "Exception" app.log; then exit 1; fi
         kill $APP || true
-        echo '{"id":1,"cmd":"probe"}' | "$IMAGE/$JAVA" -Xmx512m --enable-native-access=ALL-UNNAMED \
-          -cp "$IMAGE/$AI/*" at.itarchitects.fxiconai.Worker models | tee worker.log
+        # The same options as in WorkerLocator: the packaged runtime comes without the Graal compiler.
+        echo '{"id":1,"cmd":"probe"}' | "$IMAGE/$JAVA" -Xmx512m -XX:+UseSerialGC \
+          -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockExperimentalVMOptions -XX:-EnableJVMCI -XX:-UseJVMCICompiler \
+          --enable-native-access=ALL-UNNAMED -cp "$IMAGE/$AI/*" at.itarchitects.fxiconai.Worker models | tee worker.log
         grep -q '"type":"result"' worker.log
 
     - name: Add the processor to the name of the macOS installer
