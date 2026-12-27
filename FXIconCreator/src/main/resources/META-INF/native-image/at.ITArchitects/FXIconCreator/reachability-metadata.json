@@ -1,0 +1,13 @@
+{
+  "resources": [
+    {"glob": "img/icon_source512.png"},
+    {"bundle": "i18n.messages"},
+    {"glob": "i18n/*.properties"},
+    {"glob": "META-INF/resources/**"},
+    {"glob": "META-INF/services/*"},
+    {"glob": "org/controlsfx/**"},
+    {"glob": "impl/org/controlsfx/**"},
+    {"bundle": "controlsfx"},
+    {"glob": "controlsfx*.properties"}
+  ]
+}

@@ -30,79 +30,84 @@
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.image.ImageView?>
-<?import javafx.scene.layout.AnchorPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Font?>
 <?import org.kordamp.ikonli.javafx.FontIcon?>
 
-<AnchorPane fx:id="pane" prefHeight="700.0" prefWidth="700.0" stylesheets="@style.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="at.itarchitects.fxiconcreator.FXIconController">
-   <children>
-      <StackPane AnchorPane.bottomAnchor="77.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+<BorderPane fx:id="pane" prefHeight="700.0" prefWidth="760.0" stylesheets="@style.css" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="at.itarchitects.fxiconcreator.FXIconController">
+   <center>
+      <VBox alignment="CENTER" spacing="12.0">
+         <padding>
+            <Insets bottom="12.0" left="16.0" right="16.0" top="16.0" />
+         </padding>
          <children>
-            <VBox fx:id="vbox" alignment="CENTER" prefHeight="423.0" prefWidth="700.0">
+            <StackPane fx:id="dropArea" minHeight="160.0" minWidth="160.0" onDragDropped="#dropFile" onDragExited="#dragLeft" onDragOver="#dragOver" styleClass="drop-area" VBox.vgrow="ALWAYS">
                <children>
-                  <HBox fx:id="iconBackgroundBox" alignment="CENTER" maxHeight="520.0" maxWidth="520.0" minHeight="520.0" minWidth="520.0" prefHeight="520.0" prefWidth="520.0">
+                  <VBox fx:id="placeholder" alignment="CENTER" spacing="16.0">
                      <children>
-                        <FontIcon fx:id="placeHolderIcon" iconColor="#b5b5b5" iconLiteral="ti-image" iconSize="512" />
+                        <FontIcon iconColor="#b5b5b5" iconLiteral="ti-image" iconSize="180" />
+                        <Label styleClass="hint" text="%drop.hint" />
                      </children>
-                  </HBox>
-                  <Label fx:id="instructionsLabel" text="Drop PNG file with 512 x 512 px here" textFill="#6f6e6e">
-                     <font>
-                        <Font size="24.0" />
-                     </font>
-                  </Label>
+                  </VBox>
+                  <ImageView fx:id="imageView" pickOnBounds="true" preserveRatio="true" smooth="true" />
+                  <VBox fx:id="progressPane" alignment="CENTER" spacing="12.0" styleClass="progress-pane" visible="false">
+                     <children>
+                        <ProgressIndicator fx:id="progress" minHeight="90.0" minWidth="90.0" progress="0.0" />
+                        <Label styleClass="hint" text="%generating" />
+                     </children>
+                  </VBox>
                </children>
-            </VBox>
-            <AnchorPane fx:id="progressPane" visible="false">
+            </StackPane>
+            <FlowPane alignment="CENTER" hgap="10.0" vgap="8.0">
                <children>
-                  <HBox alignment="CENTER" layoutX="117.0" layoutY="206.0" opacity="0.77" spacing="10.0" style="-fx-background-radius: 20; -fx-background-color: grey;" AnchorPane.bottomAnchor="190.0" AnchorPane.leftAnchor="100.0" AnchorPane.rightAnchor="100.0" AnchorPane.topAnchor="190.0">
-                     <children>
-                        <ProgressIndicator fx:id="progressBar" minHeight="100.0" minWidth="100.0" prefHeight="100.0" prefWidth="100.0" progress="0.0" />
-                        <Label text="Generating Icons....">
-                           <font>
-                              <Font size="48.0" />
-                           </font>
-                        </Label>
-                     </children>
-                     <padding>
-                        <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
-                     </padding>
-                  </HBox>
+                  <Button fx:id="openFileButton" mnemonicParsing="false" onAction="#openFile" styleClass="source-button" text="%open.file" />
+                  <Button fx:id="openIconsButton" mnemonicParsing="false" onAction="#openIcons" styleClass="source-button" text="%open.icons" />
+                  <Button fx:id="openCreativeButton" mnemonicParsing="false" onAction="#openCreative" styleClass="source-button" text="%open.creative" />
                </children>
-            </AnchorPane>
-            <VBox alignment="BOTTOM_CENTER">
-               <children>
-                  <HBox alignment="CENTER">
-                     <children>
-                        <Button id="cbutton" fx:id="selectFilesButton" mnemonicParsing="false" onAction="#selectionButton" text="Selection PNG file..." />
-                        <Label text=" or " />
-                        <Button id="cbutton" fx:id="selectIconFontButton" mnemonicParsing="false" onAction="#selectIconFontButtonAction" text="Select Icon Font..." />
-                     </children>
-                  </HBox>
-               </children>
-            </VBox>
-            <ImageView fx:id="imageView" fitHeight="512.0" fitWidth="512.0" onDragOver="#dropOver" pickOnBounds="true" preserveRatio="true" />
+            </FlowPane>
+            <Label fx:id="messageLabel" styleClass="message" textAlignment="CENTER" wrapText="true" />
          </children>
-      </StackPane>
-      <Button fx:id="generateButton" layoutX="470.0" layoutY="529.0" mnemonicParsing="false" onAction="#generateAction" prefHeight="41.0" prefWidth="216.0" text="Generate Icons" AnchorPane.bottomAnchor="19.0" AnchorPane.rightAnchor="14.0">
-         <graphic>
-            <FontIcon iconColor="#7c6f0c" iconLiteral="ti-wand" iconSize="20" />
-         </graphic>
-         <font>
-            <Font size="18.0" />
-         </font>
-      </Button>
-      <HBox layoutX="9.0" layoutY="452.0" prefHeight="18.0" prefWidth="446.0" spacing="20.0" AnchorPane.bottomAnchor="30.0" AnchorPane.leftAnchor="9.0">
+      </VBox>
+   </center>
+   <bottom>
+      <HBox alignment="CENTER_LEFT" spacing="16.0" styleClass="export-bar">
+         <padding>
+            <Insets bottom="14.0" left="16.0" right="16.0" top="12.0" />
+         </padding>
          <children>
-            <CheckBox fx:id="linuxCheckBox" mnemonicParsing="false" selected="true" text="Linux" />
-            <CheckBox fx:id="windowsCheckBox" mnemonicParsing="false" selected="true" text="Windows" />
-            <CheckBox fx:id="macosCheckBox" mnemonicParsing="false" selected="true" text="Mac OS" />
-            <CheckBox fx:id="androidCheckBox" mnemonicParsing="false" text="Android" />
-            <CheckBox fx:id="iosCheckBox" mnemonicParsing="false" text="IOS" />
+            <VBox spacing="10.0" HBox.hgrow="ALWAYS">
+               <children>
+                  <FlowPane hgap="14.0" vgap="6.0">
+                     <children>
+                        <Label text="%platforms" />
+                        <CheckBox fx:id="linuxCheckBox" mnemonicParsing="false" selected="true" text="Linux" />
+                        <CheckBox fx:id="windowsCheckBox" mnemonicParsing="false" selected="true" text="Windows" />
+                        <CheckBox fx:id="macosCheckBox" mnemonicParsing="false" selected="true" text="macOS" />
+                        <CheckBox fx:id="androidCheckBox" mnemonicParsing="false" text="Android" />
+                        <CheckBox fx:id="iosCheckBox" mnemonicParsing="false" text="iOS" />
+                     </children>
+                  </FlowPane>
+                  <HBox alignment="CENTER_LEFT" spacing="8.0">
+                     <children>
+                        <Label minWidth="-Infinity" text="%app.name" />
+                        <TextField fx:id="appNameField" prefColumnCount="12" />
+                        <Label minWidth="-Infinity" text="%app.id" />
+                        <TextField fx:id="appIdField" prefColumnCount="16" promptText="%app.id.hint" />
+                     </children>
+                  </HBox>
+               </children>
+            </VBox>
+            <Button fx:id="generateButton" defaultButton="true" minWidth="-Infinity" mnemonicParsing="false" onAction="#generate" styleClass="generate-button" text="%generate">
+               <graphic>
+                  <FontIcon iconColor="white" iconLiteral="ti-wand" iconSize="18" />
+               </graphic>
+            </Button>
          </children>
       </HBox>
-   </children>
-</AnchorPane>
+   </bottom>
+</BorderPane>

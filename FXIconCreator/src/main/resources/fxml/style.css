@@ -1,19 +1,88 @@
-.root > *
-{
-    /* add your predefined values here */
+.drop-area {
+    -fx-border-color: transparent;
+    -fx-border-style: dashed;
+    -fx-border-width: 2;
+    -fx-border-radius: 16;
 }
 
-#cbutton {
-    -fx-background-color: transparent, rgba(0,0,0,.1), rgba(0,0,0,.1), transparent;
+.drop-area:drag-target {
+    -fx-border-color: -fx-accent;
 }
 
-#cbutton:hover{
-    -fx-background-color: transparent, rgba(0,0,0,.2), rgba(0,0,0,.2), transparent;
+.hint {
+    -fx-font-size: 1.6em;
+    -fx-text-fill: #6f6e6e;
 }
 
-#cbutton:armed {
-    -fx-background-color: transparent, rgba(0,0,0,.1), rgba(0,0,0,.1), rgba(0,0,0,.2);
+.message {
+    -fx-text-fill: #4c4c4c;
 }
 
+.message:error {
+    -fx-text-fill: #b3261e;
+}
 
+.source-button {
+    -fx-background-color: rgba(0, 0, 0, .08);
+    -fx-background-radius: 6;
+    -fx-padding: 7 14 7 14;
+}
 
+.source-button:hover, .source-button:focused {
+    -fx-background-color: rgba(0, 0, 0, .16);
+}
+
+.source-button:armed {
+    -fx-background-color: rgba(0, 0, 0, .24);
+}
+
+.source-button:switched-off {
+    -fx-text-fill: #8a8a8a;
+}
+
+.progress-pane {
+    -fx-background-color: rgba(244, 244, 244, .88);
+}
+
+.export-bar, .creative-pane {
+    -fx-background-color: rgba(0, 0, 0, .04);
+}
+
+.generate-button {
+    -fx-font-size: 1.25em;
+    -fx-padding: 9 18 9 18;
+}
+
+.creative-pane {
+    -fx-padding: 16;
+}
+
+.pane-title {
+    -fx-font-size: 1.25em;
+    -fx-font-weight: bold;
+}
+
+.variant {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 3;
+    -fx-border-radius: 12;
+    -fx-padding: 3;
+}
+
+.variant:hover {
+    -fx-border-color: rgba(0, 0, 0, .15);
+}
+
+.variant:selected, .variant:focused {
+    -fx-border-color: -fx-accent;
+}
+
+.icon-grid .grid-cell {
+    -fx-alignment: center;
+    -fx-background-radius: 6;
+}
+
+.icon-grid .grid-cell:hover {
+    -fx-background-color: rgba(0, 0, 0, .1);
+}

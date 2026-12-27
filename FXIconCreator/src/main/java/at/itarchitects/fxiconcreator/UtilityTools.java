@@ -19,20 +19,20 @@ import javafx.scene.layout.VBox;
  */
 public class UtilityTools {
 
-    public UtilityTools() {
+    private UtilityTools() {
     }
 
-    public void showError(String text, Exception e) {
+    public static void showError(String text, Throwable e) {
         Alert alert = new Alert(AlertType.ERROR);
         alert.setTitle("Error dialog");
         alert.setHeaderText(text);
-        //alert.setContentText(text);
+        alert.setContentText(e.getMessage());
 
         VBox dialogPaneContent = new VBox();
 
         Label label = new Label("Stack Trace:");
 
-        String stackTrace = this.getStackTrace(e);
+        String stackTrace = getStackTrace(e);
         TextArea textArea = new TextArea();
         textArea.setText(stackTrace);
 
@@ -43,7 +43,7 @@ public class UtilityTools {
         alert.showAndWait();        
     }
 
-    private String getStackTrace(Exception e) {
+    private static String getStackTrace(Throwable e) {
         StringWriter sw = new StringWriter();
         PrintWriter pw = new PrintWriter(sw);
         e.printStackTrace(pw);

@@ -6,7 +6,7 @@
 
     <groupId>at.ITArchitects</groupId>
     <artifactId>FXIconCreator</artifactId>
-    <version>1.1.7-SNAPSHOT</version>
+    <version>1.2.0-SNAPSHOT</version>
     
     <description>FXIconCreator is a tool for creating app icons from fonts or images</description>
 
@@ -14,296 +14,326 @@
         <main-class>at.itarchitects.fxiconcreator.App</main-class>        
         <app.name>FXIconCreator</app.name>        
         <maven.build.timestamp.format>yy.ww.WWkkmm</maven.build.timestamp.format>
-        <app.version>1.1.7</app.version>        
-        <jvm.modules>java.base,jdk.management,java.naming,java.sql,java.transaction.xa,java.xml,jdk.unsupported,java.management,java.datatransfer,java.desktop,java.security.jgss,java.xml.crypto,jdk.javadoc,javafx.media,javafx.controls,javafx.fxml,javafx.graphics,javafx.base,javafx.swing,javafx.web,java.logging,jdk.charsets,java.net.http,java.prefs,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.localedata,java.compiler,jdk.net,java.instrument,java.scripting,java.rmi</jvm.modules>
+        <app.version>1.2.0</app.version>        
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>27</maven.compiler.source>
-        <maven.compiler.target>27</maven.compiler.target>        
-        <javafx.version>27</javafx.version>
+        <!-- GraalVM is available for JDK 25, the current LTS. -->
+        <maven.compiler.release>25</maven.compiler.release>
+        <javafx.version>27.0.1</javafx.version>
+        <jfx.static.libs.version>27.0.1-1</jfx.static.libs.version>
+        <ikonli.version>12.4.0</ikonli.version>
+        <jackson.version>2.23.1</jackson.version>
+        <junit.version>6.1.3</junit.version>
+        <reachability.version>1.0.0-RC5</reachability.version>
+        <!-- dmg, msi or deb by default; app-image stops before the installer -->
+        <jpackage.type>installer</jpackage.type>
+        <!-- Replaced on Windows, where the icon has to be linked into the binary -->
+        <native.icon.arg>-H:+ReportExceptionStackTraces</native.icon.arg>
         <!-- unique UUID via https://www.uuidgenerator.net -->
         <windows.upgrade.uuid>3559e02e-f0f5-4bdf-ac71-a839a33f6b7e</windows.upgrade.uuid>
         <!-- This is used to set many user-visible fields in the Windows Installer. See win-jpackage.txt -->
         <windows.vendor>ITArchitects</windows.vendor>
     </properties>
 
+    <repositories>
+        <!-- Only used for fxsvgimage, which is not on Maven Central. -->
+        <repository>
+            <id>jitpack.io</id>
+            <url>https://jitpack.io</url>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+    </repositories>
+
     <dependencies>
-        <!-- This dependency is a normal Maven dependency, here mainly as an example. It brings in other transitive
-        dependencies as well. You can remove it from your project (unless you happen to need to generate test data.  -->
         <dependency>
             <groupId>org.controlsfx</groupId>
             <artifactId>controlsfx</artifactId>
-            <version>11.2.3</version>                       
+            <version>11.2.7</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-core</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-javafx</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-themify-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-fontawesome-pack</artifactId>
-            <version>12.4.0</version>
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-antdesignicons-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-bootstrapicons-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-bpmn-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-codicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-dashicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-devicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-elusive-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-entypo-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-evaicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-feather-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-fileicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-fluentui-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-fontawesome5-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-fontelico-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-foundation-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-hawcons-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>                                        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-jamicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-ligaturesymbols-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-linecons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-maki-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-maki2-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-material-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-materialdesign-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-materialdesign2-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-medicons-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-microns-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-ociicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-openiconic-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>        
+            <version>${ikonli.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-prestashopicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-remixicon-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-runestroicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-simpleicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-simplelineicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-subway-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>
-        <dependency>
-            <groupId>org.kordamp.ikonli</groupId>
-            <artifactId>ikonli-themify-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-typicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-unicons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-weathericons-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-websymbols-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-whhg-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-win10-pack</artifactId>
-            <version>12.4.0</version>            
+            <version>${ikonli.version}</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
             <artifactId>ikonli-zondicons-pack</artifactId>
-            <version>12.4.0</version>            
-        </dependency>                                        
+            <version>${ikonli.version}</version>
+        </dependency>
+        <!-- Icon formats. All of these work without AWT, which GraalVM Native Image does not support well. -->
         <dependency>
             <groupId>com.github.gino0631</groupId>
             <artifactId>icns-core</artifactId>
-            <version>1.1</version>
-        </dependency>  
+            <version>1.2</version>
+        </dependency>
         <dependency>
-            <groupId>com.github.jai-imageio</groupId>
-            <artifactId>jai-imageio-core</artifactId>
-            <version>1.4.0</version>
-        </dependency>            
-
-        <!-- This downloads the platform specific JavaFX libraries used by the project. -->
-        <!-- For the final installable, the JavaFX dependencies are provided via modules, but by including these here
-        they work nicely with with IDEs and other Maven plugins (e.g. the javafx:run). -->
+            <groupId>ar.com.hjg</groupId>
+            <artifactId>pngj</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.hervegirod</groupId>
+            <artifactId>fxsvgimage</artifactId>
+            <version>1.9.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-text</artifactId>
+            <version>1.15.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+        <!-- Only for the compiler: generates the metadata that Native Image needs for the FXML file. -->
+        <dependency>
+            <groupId>us.hebi.graalvm</groupId>
+            <artifactId>reachability-annotations</artifactId>
+            <version>${reachability.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Must stay in step with jfx-static-libs in the package profile. -->
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-base</artifactId>
-            <version>${javafx.version}</version>                        
-        </dependency>        
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-fxml</artifactId>
-            <version>${javafx.version}</version>            
+            <version>${javafx.version}</version>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-graphics</artifactId>
-            <version>${javafx.version}</version>            
+            <version>${javafx.version}</version>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
-            <version>${javafx.version}</version>            
+            <version>${javafx.version}</version>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
-            <artifactId>javafx-swing</artifactId>
-            <version>${javafx.version}</version>            
+            <artifactId>javafx-fxml</artifactId>
+            <version>${javafx.version}</version>
         </dependency>
-        
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -313,23 +343,9 @@
             <extension>
                 <groupId>kr.motd.maven</groupId>
                 <artifactId>os-maven-plugin</artifactId>
-                <version>1.7.0</version>
+                <version>1.7.1</version>
             </extension>
         </extensions>
-        <resources>
-            <resource>
-                <!-- Here we are processing the platform-specific jpackage command files, adding in Maven
-                properties for configuration. -->
-                <directory>${project.basedir}/src/packaging</directory>
-                <filtering>true</filtering>
-                <targetPath>${project.build.directory}/packaging</targetPath>
-            </resource>
-            <!-- Add the default resource path back in - by overriding above it disables the default -->
-            <resource>
-                <directory>${project.basedir}/src/main/resources</directory>
-            </resource>
-        </resources>
-
         <plugins>
             <plugin>
                 <groupId>kr.motd.maven</groupId>
@@ -363,7 +379,8 @@
                             <goal>copy-dependencies</goal>
                         </goals>
                         <configuration>                            
-                            <excludeGroupIds>org.openjfx</excludeGroupIds>
+                            <includeScope>runtime</includeScope>
+                            <excludeGroupIds>org.openjfx,us.hebi.graalvm</excludeGroupIds>
                         </configuration>
                     </execution>
                 </executions>
@@ -389,7 +406,6 @@
                             <mainClass>${main-class}</mainClass>                     
                             <options>                                   
                                 <option>-XX:+UseZGC</option>                                
-                                <option>--add-exports=javafx.graphics/com.sun.javafx.iio.common=ALL-UNNAMED</option>
                             </options>
                         </configuration>
                     </execution>
@@ -402,7 +418,6 @@
                             <options>                                     
                                 <option>-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=localhost:8000</option>                                    
                                 <option>-XX:+UseZGC</option>                                
-                                <option>--add-exports=javafx.graphics/com.sun.javafx.iio.common=ALL-UNNAMED</option>
                             </options>
                         </configuration>
                     </execution>
@@ -414,7 +429,6 @@
                             <options>                                     
                                 <option>-agentlib:jdwp=transport=dt_socket,server=n,address=${jpda.address}</option>                                    
                                 <option>-XX:+UseZGC</option>                                
-                                <option>--add-exports=javafx.graphics/com.sun.javafx.iio.common=ALL-UNNAMED</option>
                             </options>
                         </configuration>
                     </execution>
@@ -425,7 +439,6 @@
                             <mainClass>${main-class}</mainClass>                     
                             <options>
                                 <option>-XX:+UseZGC</option>                                
-                                <option>--add-exports=javafx.graphics/com.sun.javafx.iio.common=ALL-UNNAMED</option>
                                 <option>${profiler.jvmargs.arg1}</option>
                                 <option>${profiler.jvmargs.arg2}</option>
                                 <option>${profiler.jvmargs.arg3}</option>
@@ -442,48 +455,61 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-clean-plugin</artifactId>
-                    <version>3.4.1</version>
+                    <version>3.5.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.14.0</version>                                      
+                    <version>3.16.0</version>
+                    <configuration>
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>us.hebi.graalvm</groupId>
+                                <artifactId>reachability-processor</artifactId>
+                                <version>${reachability.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
+                        <compilerArgs>
+                            <arg>-Aproject=${project.groupId}/${project.artifactId}</arg>
+                            <arg>-Areachability.outputFormat=1.0.0</arg>
+                        </compilerArgs>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-dependency-plugin</artifactId>
-                    <version>3.10.0</version>
+                    <version>3.11.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-install-plugin</artifactId>
-                    <version>3.1.4</version>
+                    <version>3.2.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-jar-plugin</artifactId>
-                    <version>3.4.1</version>
+                    <version>3.5.1</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-project-info-reports-plugin</artifactId>
-                    <version>3.1.2</version>
+                    <version>3.9.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-resources-plugin</artifactId>
-                    <version>3.3.1</version>
+                    <version>3.5.0</version>
                 </plugin>
 
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-site-plugin</artifactId>
-                    <version>3.20.0</version>
+                    <version>3.22.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.5.5</version>
+                    <version>3.7.0</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -497,7 +523,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>versions-maven-plugin</artifactId>
-                <version>2.8.1</version>
+                <version>2.26.0</version>
                 <reportSets>
                     <reportSet>
                         <reports>
@@ -538,6 +564,7 @@
             </activation>
             <properties>
                 <platform>win</platform>
+                <native.icon.arg>-H:NativeLinkerOption=${project.build.directory}\icon.res</native.icon.arg>
             </properties>            
         </profile>
         <profile>
@@ -551,48 +578,156 @@
                 <platform>mac</platform>
             </properties>
         </profile>
+        <!-- Installer with the native app: mvn clean package -Ppackage in the top folder, with GraalVM Community Edition 25 -->
         <profile>
             <id>package</id>
+            <dependencies>
+                <dependency>
+                    <groupId>us.hebi.graalvm</groupId>
+                    <artifactId>jfx-static-feature</artifactId>
+                    <version>1.5</version>
+                </dependency>
+                <dependency>
+                    <groupId>us.hebi.graalvm</groupId>
+                    <artifactId>jfx-static-libs</artifactId>
+                    <version>${jfx.static.libs.version}</version>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
             <build>
                 <plugins>
                     <plugin>
-                        <!-- https://github.com/wiverson/jtoolprovider-plugin -->
-                        <groupId>io.github.wiverson</groupId>
-                        <artifactId>jtoolprovider-plugin</artifactId>
-                        <version>1.0.34</version>
-                        <executions>                    
+                        <groupId>org.graalvm.buildtools</groupId>
+                        <artifactId>native-maven-plugin</artifactId>
+                        <version>1.1.21</version>
+                        <configuration>
+                            <mainClass>${main-class}</mainClass>
+                            <imageName>native</imageName>
+                            <buildArgs>
+                                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                                <buildArg>${native.icon.arg}</buildArg>
+                                <buildArg>-H:IncludeLocales=en,de</buildArg>
+                                <!-- Also run on processors without AVX2. -->
+                                <buildArg>-march=compatibility</buildArg>
+                            </buildArgs>
+                        </configuration>
+                        <executions>
                             <execution>
-                                <id>jlink</id>
+                                <id>native-image</id>
                                 <phase>package</phase>
                                 <goals>
-                                    <goal>java-tool</goal>
+                                    <goal>compile-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.8.0</version>
+                        <executions>
+                            <execution>
+                                <id>icon</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <toolName>jlink</toolName>
-                                    <removeDirectories>${project.build.directory}/jvm-image/</removeDirectories>
-                                    <modulePath>${project.basedir}/jmods/${os.detected.classifier}-javafx/javafx-jmods-${javafx.version}/
-                                    </modulePath>
-                                    <addModules>${jvm.modules}</addModules>
-                                    <output>${project.build.directory}/jvm-image</output>
-                                    <args>
-                                        <arg>--strip-native-commands</arg>
-                                        <arg>--no-header-files</arg>
-                                        <arg>--strip-debug</arg>
-                                        <arg>--no-man-pages</arg>
-                                        <arg>--compress=zip-6</arg>
-                                    </args>
+                                    <executable>${java.home}/bin/java</executable>
+                                    <arguments>
+                                        <argument>${project.basedir}/src/packaging/Package.java</argument>
+                                        <argument>icon</argument>
+                                        <argument>base=${project.basedir}</argument>
+                                        <argument>name=${app.name}</argument>
+                                        <argument>version=${app.version}</argument>
+                                        <argument>jar=${project.build.finalName}.jar</argument>
+                                        <argument>main=${main-class}</argument>
+                                        <argument>id=at.itarchitects.fxiconcreator</argument>
+                                        <argument>vendor=${windows.vendor}</argument>
+                                        <argument>upgrade=${windows.upgrade.uuid}</argument>
+                                        <argument>description=${project.description}</argument>
+                                        <argument>type=${jpackage.type}</argument>
+                                    </arguments>
                                 </configuration>
-                            </execution>                  
+                            </execution>
                             <execution>
-                                <id>jpackage</id>
+                                <id>installer</id>
                                 <phase>package</phase>
                                 <goals>
-                                    <goal>java-tool</goal>
+                                    <goal>exec</goal>
                                 </goals>
                                 <configuration>
-                                    <toolName>jpackage</toolName>
-                                    <removeDirectories>${project.build.directory}/installer-work</removeDirectories>
-                                    <args>@${project.build.directory}/packaging/${platform}-jpackage.txt</args>
+                                    <executable>${java.home}/bin/java</executable>
+                                    <arguments>
+                                        <argument>${project.basedir}/src/packaging/Package.java</argument>
+                                        <argument>native</argument>
+                                        <argument>base=${project.basedir}</argument>
+                                        <argument>name=${app.name}</argument>
+                                        <argument>version=${app.version}</argument>
+                                        <argument>jar=${project.build.finalName}.jar</argument>
+                                        <argument>main=${main-class}</argument>
+                                        <argument>id=at.itarchitects.fxiconcreator</argument>
+                                        <argument>vendor=${windows.vendor}</argument>
+                                        <argument>upgrade=${windows.upgrade.uuid}</argument>
+                                        <argument>description=${project.description}</argument>
+                                        <argument>type=${jpackage.type}</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- The same installer on a normal Java runtime, in case the native image causes trouble -->
+        <profile>
+            <id>package-jvm</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>copy-javafx</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>copy-dependencies</goal>
+                                </goals>
+                                <configuration>
+                                    <includeGroupIds>org.openjfx</includeGroupIds>
+                                    <outputDirectory>${project.build.directory}/javafx</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.8.0</version>
+                        <executions>
+                            <execution>
+                                <id>installer</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/java</executable>
+                                    <arguments>
+                                        <argument>${project.basedir}/src/packaging/Package.java</argument>
+                                        <argument>jvm</argument>
+                                        <argument>base=${project.basedir}</argument>
+                                        <argument>name=${app.name}</argument>
+                                        <argument>version=${app.version}</argument>
+                                        <argument>jar=${project.build.finalName}.jar</argument>
+                                        <argument>main=${main-class}</argument>
+                                        <argument>id=at.itarchitects.fxiconcreator</argument>
+                                        <argument>vendor=${windows.vendor}</argument>
+                                        <argument>upgrade=${windows.upgrade.uuid}</argument>
+                                        <argument>description=${project.description}</argument>
+                                        <argument>type=${jpackage.type}</argument>
+                                    </arguments>
                                 </configuration>
                             </execution>
                         </executions>
