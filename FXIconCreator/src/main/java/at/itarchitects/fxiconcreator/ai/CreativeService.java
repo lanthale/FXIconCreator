@@ -99,6 +99,27 @@ public final class CreativeService {
         });
     }
 
+    /**
+     * Thinks up motifs for an idea such as "password manager". The list is empty if the idea already describes
+     * something visible.
+     */
+    public CompletableFuture<List<String>> suggest(String idea) {
+        return submit(() -> Motifs.suggest(idea, this::write));
+    }
+
+    private String write(String prompt, int maxTokens, double temperature) throws IOException, InterruptedException {
+        Path promptFile = store.directory().resolve("prompt.txt");
+        try {
+            Files.writeString(promptFile, prompt);
+            return runtime.write(store.directory(), List.of("--model", ModelFile.TEXT.file,
+                    "--file", promptFile.getFileName().toString(), "--no-escape", "--no-display-prompt", "--no-conversation",
+                    "--simple-io", "--no-warmup", "--offline", "--ctx-size", "2048", "--predict", Integer.toString(maxTokens),
+                    "--temp", Double.toString(temperature), "--top-p", "0.8", "--top-k", "20"));
+        } finally {
+            Files.deleteIfExists(promptFile);
+        }
+    }
+
     public CompletableFuture<Drawing> draw(String description, Style style, long seed, DoubleConsumer progress) {
         return submit(() -> new Drawing(run(style.prompt(description), seed, Drawing.DRAFT, DRAW, null, progress),
                 description, style, seed, Drawing.DRAFT));

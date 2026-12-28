@@ -13,10 +13,11 @@ import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
- * Runs stable-diffusion.cpp as a program of its own: a crash does not affect the app, and all memory is
- * free again after every picture.
+ * Runs stable-diffusion.cpp for pictures and llama.cpp for texts as programs of their own: a crash does not
+ * affect the app, and all memory is free again after every task.
  */
 final class ImageRuntime {
 
@@ -25,12 +26,15 @@ final class ImageRuntime {
     private static final Pattern GRAPHICS = Pattern.compile("(?i)(MTL|Vulkan|CUDA|ROCm)\\d.*");
     private static final Pattern ERROR = Pattern.compile("\\[E] (.*?)( --- .*)?");
 
-    private final List<String> command;
+    private final List<String> drawing;
+    private final List<String> writing;
     private Process process;
     private boolean stopped;
 
-    ImageRuntime(List<String> command) {
-        this.command = List.copyOf(command);
+    /** @param writing empty if llama.cpp is missing; texts then fail */
+    ImageRuntime(List<String> drawing, List<String> writing) {
+        this.drawing = List.copyOf(drawing);
+        this.writing = List.copyOf(writing);
     }
 
     /** Finds the program that the installer puts next to the app, or that of a build tree. */
@@ -51,9 +55,24 @@ final class ImageRuntime {
                 folders.add(bin.resolve("../lib/app/ai"));
             });
         }
-        String executable = File.separatorChar == '\\' ? "sd-cli.exe" : "sd-cli";
-        return folders.stream().map(f -> f.resolve(executable).toAbsolutePath().normalize()).filter(Files::isExecutable)
-                .findFirst().map(p -> new ImageRuntime(List.of(p.toString())));
+        return find(folders, "sd-cli").map(sd -> {
+            Path folder = Path.of(sd).getParent();
+            List<Path> language = new ArrayList<>(List.of(folder.resolve("llm")));
+            Path unpacked = folder.resolveSibling("llm"); // build tree, with or without a folder for the version
+            language.add(unpacked);
+            try (Stream<Path> versions = Files.list(unpacked)) {
+                versions.filter(Files::isDirectory).forEach(language::add);
+            } catch (IOException e) {
+                // an installed app
+            }
+            return new ImageRuntime(List.of(sd), find(language, "llama-completion").map(List::of).orElse(List.of()));
+        });
+    }
+
+    private static Optional<String> find(List<Path> folders, String program) {
+        String file = File.separatorChar == '\\' ? program + ".exe" : program;
+        return folders.stream().map(f -> f.resolve(file).toAbsolutePath().normalize()).filter(Files::isExecutable)
+                .findFirst().map(Path::toString);
     }
 
     /**
@@ -62,14 +81,14 @@ final class ImageRuntime {
      */
     boolean hasGraphics() throws IOException, InterruptedException {
         List<String> devices = new ArrayList<>();
-        run(Path.of("."), List.of("--list-devices"), devices::add);
+        run(drawing, Path.of("."), List.of("--list-devices"), null, devices::add);
         // llvmpipe is Vulkan on the processor.
         return devices.stream().anyMatch(d -> GRAPHICS.matcher(d).matches() && !d.contains("llvmpipe"));
     }
 
     /** @param progress from 0 to 1 */
     void draw(Path directory, List<String> arguments, DoubleConsumer progress) throws IOException, InterruptedException {
-        run(directory, arguments, line -> {
+        run(drawing, directory, arguments, null, line -> {
             Matcher step = STEP.matcher(line);
             if (step.find()) {
                 progress.accept(Double.parseDouble(step.group(1)) / Double.parseDouble(step.group(2)));
@@ -77,7 +96,24 @@ final class ImageRuntime {
         });
     }
 
-    private void run(Path directory, List<String> arguments, Consumer<String> lines) throws IOException, InterruptedException {
+    /** Returns what the text model answers. The messages of the program go to a file, not into the answer. */
+    String write(Path directory, List<String> arguments) throws IOException, InterruptedException {
+        if (writing.isEmpty()) {
+            throw new IOException("llama.cpp is not part of this installation");
+        }
+        Path messages = directory.resolve("messages.txt");
+        StringBuilder answer = new StringBuilder();
+        try {
+            run(writing, directory, arguments, messages, line -> answer.append(line).append('\n'));
+            return answer.toString();
+        } finally {
+            Files.deleteIfExists(messages);
+        }
+    }
+
+    /** @param messages file for the error output, or null to get it together with the normal output */
+    private void run(List<String> command, Path directory, List<String> arguments, Path messages, Consumer<String> lines)
+            throws IOException, InterruptedException {
         List<String> all = new ArrayList<>(command);
         all.addAll(arguments);
         Process started;
@@ -85,7 +121,13 @@ final class ImageRuntime {
             if (stopped) {
                 throw new InterruptedException();
             }
-            started = new ProcessBuilder(all).directory(directory.toFile()).redirectErrorStream(true).start();
+            ProcessBuilder builder = new ProcessBuilder(all).directory(directory.toFile());
+            if (messages == null) {
+                builder.redirectErrorStream(true);
+            } else {
+                builder.redirectError(messages.toFile());
+            }
+            started = builder.start();
             process = started;
         }
         String error = null;
@@ -108,7 +150,11 @@ final class ImageRuntime {
             }
         }
         if (exit != 0) {
-            throw new IOException(error != null ? error : "stable-diffusion.cpp ended with code " + exit);
+            if (messages != null) {
+                error = new String(Files.readAllBytes(messages), StandardCharsets.UTF_8).lines()
+                        .filter(l -> !l.isBlank()).reduce((first, last) -> last).orElse(null);
+            }
+            throw new IOException(error != null ? error : Path.of(command.getFirst()).getFileName() + " ended with code " + exit);
         }
     }
 

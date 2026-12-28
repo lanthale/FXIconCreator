@@ -114,6 +114,7 @@ public class Package {
         Path input = Files.createDirectories(work.resolve("input"));
         if (Files.isDirectory(target.resolve("ai"))) {
             imageRuntime(target.resolve("ai"), Files.createDirectories(input.resolve("ai")));
+            languageRuntime(target.resolve("llm"), Files.createDirectories(input.resolve("ai/llm")));
         }
         Files.copy(base.resolve("../LICENSE"), input.resolve("LICENSE"));
         String mainJar = options.get("jar");
@@ -158,6 +159,32 @@ public class Package {
         }
     }
 
+    /**
+     * Copies what the app needs of llama.cpp: one of its many programs, the libraries and the licenses. The
+     * libraries are there under up to three names; the one with a single number is what the program looks for.
+     */
+    private static void languageRuntime(Path from, Path to) throws IOException {
+        try (Stream<Path> files = Files.walk(from)) {
+            for (Path file : files.filter(f -> !Files.isDirectory(f)).toList()) {
+                String name = file.getFileName().toString();
+                boolean library = name.matches("(lib)?(ggml|llama|llama-common|llama-completion-impl|omp)"
+                        + "(-(base|blas|metal|vulkan|rpc|cpu[-\\w]*))?(\\.\\d+)?\\.(dylib|dll|so)(\\.\\d+)?");
+                boolean otherName = Files.isSymbolicLink(file) && !name.matches(".*\\.\\d+(\\.dylib)?");
+                if (library && !otherName || name.matches("llama-completion(\\.exe)?")) {
+                    Files.copy(file, to.resolve(name)); // the content, not the link
+                    to.resolve(name).toFile().setExecutable(true);
+                } else if (name.startsWith("LICENSE")) {
+                    Files.copy(file, to.resolve(name));
+                }
+            }
+        }
+        if (WINDOWS) {
+            for (String library : List.of("msvcp140", "vcruntime140", "vcruntime140_1")) {
+                Files.copy(to.resolveSibling(library + ".dll"), to.resolve(library + ".dll"));
+            }
+        }
+    }
+
     /** Since macOS 26 the system draws icons from layers. Older versions use the .icns file. */
     private void layeredIcon(Path image) throws Exception {
         Files.copy(base.resolve("res/osx/Assets.car"), image.resolve("Contents/Resources/Assets.car"));
@@ -188,7 +215,7 @@ public class Package {
                     "--win-upgrade-uuid", options.get("upgrade"));
         } else if (!MAC) {
             Collections.addAll(command, "--linux-shortcut", "--linux-menu-group", "Graphics;Development;",
-                    "--linux-package-deps", "libvulkan1, libgomp1"); // for stable-diffusion.cpp
+                    "--linux-package-deps", "libvulkan1, libgomp1, libssl3"); // for stable-diffusion.cpp and llama.cpp
         }
         exec(command.toArray(String[]::new));
     }

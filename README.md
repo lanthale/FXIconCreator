@@ -26,6 +26,9 @@ proposals, as an illustration or in a flat style. You can change the one you lik
 have it redrawn in 1024 x 1024 pixels and export it like any other icon. German works too, but the model understands
 English better.
 
+You can also say what your app does: "password manager". The app then proposes three motifs, for example "a golden lock with
+a shield, purple background". Change them as you like before they are drawn.
+
 - Everything runs on your computer. Only the model (5.1 GB) is downloaded once from huggingface.co, after you have
   agreed. You can delete it at any time.
 - A drawing consists of pixels, so there is no SVG version of it.
@@ -43,7 +46,7 @@ computers it is switched off, the rest of the app is not affected.
 ## Installation notes
 - Windows: Execute the installer. If defender is poping up please click on "more info" and then on "run anyway"
 - OSX (Apple silicon only, no Intel processors): Goto in the download folder in Finder and right click on the installer file and click "Open". On OSX 11.x open the app and afterwards goto system settings - general tab in the Security & Privacy pane to instruct macOS to ignore its lack of notarization - click on "open anyway". An alternative way is to execute the following cmd on the terminal 'sudo xattr -r -d com.apple.quarantine ~/Applications/FXIconCreator.app'
-- Linux: Download the deb package. Run 'sudo dpkg -i fxiconcreator_1.2.0_amd64.deb' and click on the icon or run /opt/fxiconcreator/bin/FXIconCreator
+- Linux: Download the deb package. Run 'sudo dpkg -i fxiconcreator_1.4.0_amd64.deb' and click on the icon or run /opt/fxiconcreator/bin/FXIconCreator
 
 ## Build the app
 The app is compiled to a native binary with GraalVM and packaged with jpackage. You need
@@ -69,7 +72,9 @@ builds all three.
 The pictures are drawn by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). The build downloads
 its release for the platform, checks the hash and puts it into the package. The app starts it as a program of its own for
 every picture, so that its memory is free again afterwards. To update it, change `sd.release`, `sd.build` and the
-profiles `sd-*` in `FXIconCreator/pom.xml`.
+profiles `sd-*` in `FXIconCreator/pom.xml`. [llama.cpp](https://github.com/ggml-org/llama.cpp) thinks up the motifs in the
+same way, with the text model that belongs to the image model anyway. Its version is `llama.release`, the hashes are in the
+same profiles.
 
 The icon of the app is drawn in `FXIconCreator/res/source`: `icon.svg`, `icon-small.svg` for sizes up to 32 pixels and
 `AppIcon.icon` for Icon Composer. After a change, export the files in `res/win`, `res/linux`, `res/osx` and
@@ -97,6 +102,7 @@ All the credit goes to the following open source projects:
 - PNGJ https://github.com/leonbloy/pngj
 - Jackson https://github.com/FasterXML/jackson and Apache Commons Text https://commons.apache.org/text
 - stable-diffusion.cpp https://github.com/leejet/stable-diffusion.cpp and ggml https://github.com/ggml-org/ggml (MIT)
+- llama.cpp https://github.com/ggml-org/llama.cpp (MIT)
 - FLUX.2 klein 4B https://huggingface.co/black-forest-labs (Apache 2.0) with the text model Qwen3 4B
   https://huggingface.co/Qwen (Apache 2.0), converted by leejet and Unsloth
 - GraalVM Community Edition https://github.com/oracle/graal (GPL 2 with Classpath Exception)

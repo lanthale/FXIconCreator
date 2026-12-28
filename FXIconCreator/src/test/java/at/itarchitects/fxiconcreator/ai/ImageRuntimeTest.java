@@ -31,7 +31,8 @@ class ImageRuntimeTest {
         Path source = dir.resolve("Fake.java");
         Files.writeString(source, "import java.nio.file.*; import java.util.*; public class Fake { public static void main(String[] a)"
                 + " throws Exception { List<String> args = List.of(a); " + body + " } }");
-        return new ImageRuntime(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), source.toString()));
+        List<String> command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), source.toString());
+        return new ImageRuntime(command, command);
     }
 
     @Test
@@ -67,6 +68,24 @@ class ImageRuntimeTest {
         ExecutionException e = assertThrows(ExecutionException.class,
                 () -> service.draw("x", Style.FLAT, 1, p -> { }).get());
         assertEquals("out of memory", e.getCause().getMessage());
+    }
+
+    @Test
+    void keepsMessagesOutOfTheAnswer() throws Exception {
+        CreativeService service = new CreativeService(runtime("""
+                System.err.println("loading");
+                String prompt = Files.readString(Path.of(args.get(args.indexOf("--file") + 1)));
+                System.out.println(prompt.contains("Purpose:") ? "a golden lock with a shield, purple background"
+                        : prompt.contains("Übung") ? "exercise\\npurpose" : "missing\\nthing");
+                """), new ModelStore(dir));
+        assertEquals(List.of("a golden lock with a shield, purple background"), service.suggest("Übung").get());
+        assertFalse(Files.exists(dir.resolve("prompt.txt")));
+        assertFalse(Files.exists(dir.resolve("messages.txt")));
+
+        CreativeService broken = new CreativeService(
+                runtime("System.err.println(\"loading\\nno memory\"); System.exit(1);"), new ModelStore(dir));
+        ExecutionException e = assertThrows(ExecutionException.class, () -> broken.suggest("x").get());
+        assertEquals("no memory", e.getCause().getMessage());
     }
 
     @Test

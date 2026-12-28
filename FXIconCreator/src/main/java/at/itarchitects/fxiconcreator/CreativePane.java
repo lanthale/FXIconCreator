@@ -11,6 +11,7 @@ import at.itarchitects.fxiconcreator.design.IconDesign.BackgroundShape;
 import at.itarchitects.fxiconcreator.export.PngCodec;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -22,9 +23,11 @@ import java.util.function.DoubleConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
+import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -34,6 +37,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -66,6 +70,8 @@ final class CreativePane extends VBox {
     private final VBox body = new VBox(10);
     private final Label message = new Label();
     private final TextArea requestField = new TextArea();
+    /** What to draw for an idea that is not visible itself, one picture for each. The user can change them. */
+    private final List<TextArea> motifFields = Stream.generate(TextArea::new).limit(PROPOSALS).toList();
     private final TextField changeField = new TextField();
     private final HBox proposals = new HBox(6);
     private final ToggleGroup selection = new ToggleGroup();
@@ -96,14 +102,8 @@ final class CreativePane extends VBox {
         message.setWrapText(true);
         message.getStyleClass().add("message");
         requestField.setPromptText(Messages.get("ai.prompt"));
-        requestField.setWrapText(true);
-        requestField.setPrefRowCount(3);
-        requestField.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
-                e.consume();
-                draw();
-            }
-        });
+        prepare(requestField, this::draw);
+        motifFields.forEach(field -> prepare(field, this::drawMotifs));
         changeField.setPromptText(Messages.get("ai.refine.prompt"));
         changeField.setOnAction(e -> change());
         progressBar.setMaxWidth(Double.MAX_VALUE);
@@ -111,6 +111,17 @@ final class CreativePane extends VBox {
         shapeBox = choice(SHAPE, SHAPES, "shape.");
         shapeBox.valueProperty().addListener((o, old, shape) -> showDrawings());
         getChildren().addAll(header, message, body);
+    }
+
+    private static void prepare(TextArea field, Runnable onEnter) {
+        field.setWrapText(true);
+        field.setPrefRowCount(3);
+        field.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
+                e.consume();
+                onEnter.run();
+            }
+        });
     }
 
     /** True if the computer is not suitable; the pane then explains why. */
@@ -174,7 +185,11 @@ final class CreativePane extends VBox {
         draw.disableProperty().bind(requestField.textProperty().map(String::isBlank));
         HBox choices = new HBox(6, new VBox(4, new Label(Messages.get("ai.style")), styleBox),
                 new VBox(4, new Label(Messages.get("icons.shape")), shapeBox));
-        show("", requestField, hint, choices, draw);
+        HBox actions = new HBox(6, draw);
+        if (hasMotifs()) {
+            actions.getChildren().add(button("ai.motifs.change", this::showMotifs));
+        }
+        show("", requestField, hint, choices, actions);
         Drawing selected = selected();
         if (selected != null) {
             Button change = button("ai.refine", this::change);
@@ -202,20 +217,66 @@ final class CreativePane extends VBox {
         })), done -> check());
     }
 
+    /** Draws what is visible at once. For ideas such as "password manager" it first proposes motifs. */
     private void draw() {
-        if (!requestField.getText().isBlank()) {
-            proposals.getChildren().clear();
-            propose(requestField.getText().strip(), 1);
+        if (requestField.getText().isBlank()) {
+            return;
+        }
+        String idea = requestField.getText().strip();
+        work(Messages.get("ai.thinking"));
+        run(service.orElseThrow().suggest(idea).exceptionally(e -> {
+            LOG.log(Level.WARNING, "No motifs, so the text is drawn as it is", e);
+            return List.of();
+        }), motifs -> {
+            for (int i = 0; i < PROPOSALS; i++) {
+                motifFields.get(i).setText(i < motifs.size() ? motifs.get(i) : "");
+            }
+            if (motifs.isEmpty()) {
+                drawIdea();
+            } else {
+                showMotifs();
+            }
+        });
+    }
+
+    private boolean hasMotifs() {
+        return motifFields.stream().anyMatch(f -> !f.getText().isBlank());
+    }
+
+    private void showMotifs() {
+        Button draw = button("ai.design", this::drawMotifs);
+        draw.disableProperty().bind(motifFields.stream().map(f -> (ObservableValue<String>) f.textProperty())
+                .reduce((a, b) -> a.flatMap(x -> b.map(y -> x + y))).orElseThrow().map(String::isBlank));
+        show(Messages.get("ai.motifs"));
+        body.getChildren().addAll(motifFields);
+        body.getChildren().addAll(new HBox(6, draw, button("ai.motifs.other", this::draw)),
+                new HBox(6, button("ai.motifs.own", this::drawIdea), button("ai.back", this::showInput)));
+        motifFields.getFirst().requestFocus();
+    }
+
+    private void drawMotifs() {
+        List<String> motifs = motifFields.stream().map(f -> f.getText().strip()).filter(t -> !t.isEmpty()).toList();
+        if (!motifs.isEmpty()) {
+            propose(motifs);
         }
     }
 
+    private void drawIdea() {
+        propose(Collections.nCopies(PROPOSALS, requestField.getText().strip()));
+    }
+
+    private void propose(List<String> descriptions) {
+        proposals.getChildren().clear();
+        propose(descriptions, 0);
+    }
+
     /** One picture after the other needs less memory than all at once, and the first one shows up early. */
-    private void propose(String text, int number) {
-        work(Messages.get("ai.working", number, PROPOSALS));
-        run(service.orElseThrow().draw(text, styleBox.getValue(), seed(), progress()), drawing -> {
+    private void propose(List<String> descriptions, int index) {
+        work(Messages.get("ai.working", index + 1, descriptions.size()));
+        run(service.orElseThrow().draw(descriptions.get(index), styleBox.getValue(), seed(), progress()), drawing -> {
             add(drawing);
-            if (number < PROPOSALS) {
-                propose(text, number + 1);
+            if (index + 1 < descriptions.size()) {
+                propose(descriptions, index + 1);
             } else {
                 showInput();
             }
@@ -290,6 +351,7 @@ final class CreativePane extends VBox {
         view.setFitHeight(88);
         button.setGraphic(view);
         button.setAccessibleText(drawing.description());
+        button.setTooltip(new Tooltip(drawing.description()));
         button.setUserData(drawing);
     }
 

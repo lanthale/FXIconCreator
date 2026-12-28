@@ -6,7 +6,7 @@
 
     <groupId>at.ITArchitects</groupId>
     <artifactId>FXIconCreator</artifactId>
-    <version>1.3.0-SNAPSHOT</version>
+    <version>1.4.0-SNAPSHOT</version>
     
     <description>FXIconCreator is a tool for creating app icons from fonts or images</description>
 
@@ -14,7 +14,7 @@
         <main-class>at.itarchitects.fxiconcreator.App</main-class>        
         <app.name>FXIconCreator</app.name>        
         <maven.build.timestamp.format>yy.ww.WWkkmm</maven.build.timestamp.format>
-        <app.version>1.3.0</app.version>        
+        <app.version>1.4.0</app.version>        
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- GraalVM is available for JDK 25, the current LTS. -->
         <maven.compiler.release>25</maven.compiler.release>
@@ -28,6 +28,8 @@
         <sd.release>master-1352-400a530</sd.release>
         <sd.build>sd-master-400a530-bin</sd.build>
         <sd.skip>true</sd.skip>
+        <!-- llama.cpp, which runs the text model that thinks up motifs -->
+        <llama.release>b13759</llama.release>
         <!-- dmg, msi or deb by default; app-image stops before the installer -->
         <jpackage.type>installer</jpackage.type>
         <!-- Replaced on Windows, where the icon has to be linked into the binary -->
@@ -416,6 +418,20 @@
                             <outputDirectory>${project.build.directory}/ai</outputDirectory>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>llama</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>wget</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${sd.skip}</skip>
+                            <url>https://github.com/ggml-org/llama.cpp/releases/download/${llama.release}/llama-${llama.release}-bin-${llama.platform}</url>
+                            <sha256>${llama.sha256}</sha256>
+                            <unpack>true</unpack>
+                            <outputDirectory>${project.build.directory}/llm</outputDirectory>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>
@@ -614,6 +630,8 @@
                 <sd.skip>false</sd.skip>
                 <sd.platform>Darwin-macOS-26.7.3-arm64</sd.platform>
                 <sd.sha256>102e391f5a3cebfba1c31aa78d00bf3f26a6f5fcb013e5100797234af396a904</sd.sha256>
+                <llama.platform>macos-arm64.tar.gz</llama.platform>
+                <llama.sha256>9cb644957c6151059fa6879d76b39dc96ba8cb5695d1bf3eaa411ce5a2f95f30</llama.sha256>
             </properties>
         </profile>
         <profile>
@@ -625,6 +643,8 @@
                 <sd.skip>false</sd.skip>
                 <sd.platform>win-vulkan-x64</sd.platform>
                 <sd.sha256>8deed846e8ca3d3aff009f64bbde37b23719b9484e8fd091382640bfecce694a</sd.sha256>
+                <llama.platform>win-vulkan-x64.zip</llama.platform>
+                <llama.sha256>fd87831806e9cfb0287c46d0d923fd31fc040abbc57b0e3c72177a800963d8b8</llama.sha256>
             </properties>
         </profile>
         <profile>
@@ -636,6 +656,8 @@
                 <sd.skip>false</sd.skip>
                 <sd.platform>Linux-Ubuntu-24.04-x86_64-vulkan</sd.platform>
                 <sd.sha256>62a5d3f3913ec80cda499c2d2bd52e6d2e49eff6aa021dfbb2a5aa2bb8193d61</sd.sha256>
+                <llama.platform>ubuntu-vulkan-x64.tar.gz</llama.platform>
+                <llama.sha256>0dc442a5f2968debc1d2cb823c485ba93e603943af046d30ee0c214c50890282</llama.sha256>
             </properties>
         </profile>
         <!-- Installer with the native app: mvn clean package -Ppackage in the top folder, with GraalVM Community Edition 25 -->

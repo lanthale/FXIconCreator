@@ -69,7 +69,7 @@ jobs:
       if: runner.os == 'Linux'
       run: xvfb-run -a mvn -B clean package -Ppackage
 
-    - name: Start the app and the image program
+    - name: Start the app and the programs of the creative module
       env:
         IMAGE: FXIconCreator/target/installer/${{ matrix.image }}
         LAUNCHER: ${{ matrix.launcher }}
@@ -88,6 +88,8 @@ jobs:
         # Windows runners have no Vulkan either, it comes with the graphics driver.
         test -x "$IMAGE/$AI"
         if [ "$RUNNER_OS" = "macOS" ]; then "$IMAGE/$AI" --list-devices; fi
+        # llama.cpp loads Vulkan only if it is there, so it starts everywhere.
+        "$IMAGE/$(dirname "$AI")/llm/llama-completion" --version
 
     - name: Add the processor to the name of the macOS installer
       if: runner.os == 'macOS'
