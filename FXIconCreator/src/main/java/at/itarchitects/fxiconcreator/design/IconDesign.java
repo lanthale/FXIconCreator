@@ -38,10 +38,6 @@ public record IconDesign(Background background, List<Layer> layers) {
         }
     }
 
-    public enum FormKind {
-        CIRCLE, RING, SQUARE, DIAMOND, TRIANGLE
-    }
-
     /** Position and size are fractions of the canvas; x and y name the center. */
     public record Placement(double x, double y, double size) {
 
@@ -49,7 +45,7 @@ public record IconDesign(Background background, List<Layer> layers) {
         public static final Placement FULL = new Placement(0.5, 0.5, 1);
     }
 
-    public sealed interface Layer permits Glyph, Form, Vector, Bitmap {
+    public sealed interface Layer permits Glyph, Vector, Bitmap {
 
         Placement placement();
     }
@@ -58,14 +54,11 @@ public record IconDesign(Background background, List<Layer> layers) {
     public record Glyph(String literal, Color color, Placement placement) implements Layer {
     }
 
-    public record Form(FormKind kind, Color color, Placement placement) implements Layer {
-    }
-
     /** An imported SVG document. */
     public record Vector(SvgDocument document, Placement placement) implements Layer {
     }
 
-    /** An imported PNG. This is the only layer that has to be scaled. */
+    /** A PNG. This is the only layer that has to be scaled. It is cut to the shape of the background, if there is one. */
     public record Bitmap(Image image, Placement placement) implements Layer {
     }
 
@@ -78,6 +71,16 @@ public record IconDesign(Background background, List<Layer> layers) {
 
     public static IconDesign ofImage(Image image) {
         return new IconDesign(Background.NONE, List.of(new Bitmap(image, Placement.FULL)));
+    }
+
+    /**
+     * A picture that fills the whole canvas and gets its outline from the app.
+     *
+     * @param shape anything but NONE
+     */
+    public static IconDesign ofPicture(Image image, BackgroundShape shape) {
+        Color edge = image.getPixelReader().getColor(0, (int) image.getHeight() / 2);
+        return new IconDesign(Background.plain(shape, edge), List.of(new Bitmap(image, Placement.FULL)));
     }
 
     /** Fails with an IllegalArgumentException if the SVG document is unusable. */
@@ -99,13 +102,12 @@ public record IconDesign(Background background, List<Layer> layers) {
         return withBackground(Background.NONE);
     }
 
-    /** All glyphs and forms in one color, as needed for symbolic icons. */
+    /** All glyphs in one color, as needed for symbolic icons. */
     public IconDesign monochrome(Color color) {
         List<Layer> result = new ArrayList<>();
         for (Layer layer : layers) {
             result.add(switch (layer) {
                 case Glyph g -> new Glyph(g.literal(), color, g.placement());
-                case Form f -> new Form(f.kind(), color, f.placement());
                 case Vector v -> v;
                 case Bitmap b -> b;
             });
@@ -115,7 +117,7 @@ public record IconDesign(Background background, List<Layer> layers) {
 
     /** True if {@link #monochrome} can recolor every layer. */
     public boolean isRecolorable() {
-        return !layers.isEmpty() && layers.stream().allMatch(l -> l instanceof Glyph || l instanceof Form);
+        return !layers.isEmpty() && layers.stream().allMatch(Glyph.class::isInstance);
     }
 
     /**
@@ -130,7 +132,6 @@ public record IconDesign(Background background, List<Layer> layers) {
     private static double luminance(Layer layer) {
         return switch (layer) {
             case Glyph g -> luminance(g.color());
-            case Form f -> luminance(f.color());
             case Vector v -> 1;
             case Bitmap b -> 1;
         };

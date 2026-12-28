@@ -18,12 +18,13 @@ import java.util.stream.Stream;
  *
  * <pre>
  *   java Package.java icon   key=value...   writes target/icon.res, which the linker puts into the .exe
- *   java Package.java native key=value...   the native binary, plus a small Java runtime for the AI worker
+ *   java Package.java native key=value...   the native binary
  *   java Package.java jvm    key=value...   everything on a Java runtime, as a fallback
  * </pre>
  *
  * jpackage only knows Java applications. For the native package it therefore builds a normal application
- * image first, in which this program then replaces the launcher by the native binary.
+ * image first. This program then replaces the launcher by the native binary. The Java runtime stays, as small as possible:
+ * the native binary does not use it, but jpackage refuses to build an installer without one.
  */
 public class Package {
 
@@ -32,8 +33,8 @@ public class Package {
     private static final boolean WINDOWS = OS.contains("win") && !MAC;
     private static final Path JAVA = Path.of(System.getProperty("java.home"));
 
-    private static final String WORKER_MODULES = "java.base,java.logging,java.net.http,jdk.httpserver,jdk.unsupported";
-    private static final String APP_MODULES = ",java.desktop,java.prefs,java.scripting,java.xml"
+    private static final String APP_MODULES = "java.base,java.desktop,java.logging,java.net.http,java.prefs"
+            + ",java.scripting,java.xml,jdk.management,jdk.unsupported"
             + ",javafx.base,javafx.graphics,javafx.controls,javafx.fxml";
 
     private final Map<String, String> options = new HashMap<>();
@@ -96,15 +97,14 @@ public class Package {
         Path runtime = work.resolve("runtime");
         List<String> command = new ArrayList<>(List.of(tool("jlink"), "--output", runtime.toString(),
                 "--strip-debug", "--no-header-files", "--no-man-pages", "--compress", "zip-6",
-                "--add-modules", nativeImage ? WORKER_MODULES : WORKER_MODULES + APP_MODULES));
+                "--add-modules", nativeImage ? "java.base" : APP_MODULES));
         if (!nativeImage) {
             Collections.addAll(command, "--module-path", target.resolve("javafx").toString());
         }
         exec(command.toArray(String[]::new));
-        // 40 MB that the worker does not need: it does its calculations in llama.cpp.
         for (String library : List.of("lib/libjvmcicompiler.dylib", "lib/libjvmcicompiler.so", "bin/jvmcicompiler.dll")) {
             if (nativeImage) {
-                Files.deleteIfExists(runtime.resolve(library));
+                Files.deleteIfExists(runtime.resolve(library)); // 40 MB
             }
         }
         return runtime;
@@ -112,20 +112,15 @@ public class Package {
 
     private Path applicationImage(Path runtime, boolean nativeImage) throws Exception {
         Path input = Files.createDirectories(work.resolve("input"));
-        Path worker = base.resolve("../FXIconAI/target/dependency").normalize();
-        if (!Files.isDirectory(worker)) {
-            throw new IOException(worker + " is missing. Build from the top folder, which includes the AI worker.");
+        if (Files.isDirectory(target.resolve("ai"))) {
+            imageRuntime(target.resolve("ai"), Files.createDirectories(input.resolve("ai")));
         }
-        copy(worker, input.resolve("ai"));
         Files.copy(base.resolve("../LICENSE"), input.resolve("LICENSE"));
-        String mainJar;
+        String mainJar = options.get("jar");
         if (nativeImage) {
-            try (Stream<Path> jars = Files.list(input.resolve("ai"))) {
-                mainJar = "ai/" + jars.map(p -> p.getFileName().toString()).filter(n -> n.startsWith("FXIconAI")).findFirst().orElseThrow();
-            }
+            Files.copy(target.resolve("dependency").resolve(mainJar), input.resolve(mainJar));
         } else {
             copy(target.resolve("dependency"), input);
-            mainJar = options.get("jar");
         }
         String icon = MAC ? "osx/icon.icns" : WINDOWS ? "win/icon.ico" : "linux/icon.png";
         List<String> command = new ArrayList<>(List.of(tool("jpackage"), "--type", "app-image", "--name", name,
@@ -140,6 +135,27 @@ public class Package {
         }
         exec(command.toArray(String[]::new));
         return work.resolve(MAC ? name + ".app" : name);
+    }
+
+    /** Copies what the app needs of stable-diffusion.cpp: the program, its libraries and the licenses. */
+    private static void imageRuntime(Path from, Path to) throws Exception {
+        try (Stream<Path> files = Files.list(from)) {
+            for (Path file : files.filter(f -> !f.getFileName().toString().matches("(sd|start)-server.*")).toList()) {
+                Path copy = to.resolve(file.getFileName());
+                Files.copy(file, copy, StandardCopyOption.COPY_ATTRIBUTES);
+                if (MAC && !file.toString().endsWith(".txt")) { // half of it is for Intel processors
+                    exec("lipo", file.toString(), "-thin", "arm64", "-output", copy.toString());
+                }
+            }
+        }
+        to.resolve(WINDOWS ? "sd-cli.exe" : "sd-cli").toFile().setExecutable(true);
+        if (WINDOWS) {
+            // The Visual C++ runtime is not part of Windows. Microsoft allows to ship these files with an app.
+            Path system = Path.of(System.getenv("SystemRoot"), "System32");
+            for (String library : List.of("msvcp140", "msvcp140_codecvt_ids", "vcruntime140", "vcruntime140_1", "vcomp140")) {
+                Files.copy(system.resolve(library + ".dll"), to.resolve(library + ".dll"));
+            }
+        }
     }
 
     /** Since macOS 26 the system draws icons from layers. Older versions use the .icns file. */
@@ -171,7 +187,8 @@ public class Package {
             Collections.addAll(command, "--win-menu", "--win-menu-group", options.get("vendor"),
                     "--win-upgrade-uuid", options.get("upgrade"));
         } else if (!MAC) {
-            Collections.addAll(command, "--linux-shortcut", "--linux-menu-group", "Graphics;Development;");
+            Collections.addAll(command, "--linux-shortcut", "--linux-menu-group", "Graphics;Development;",
+                    "--linux-package-deps", "libvulkan1, libgomp1"); // for stable-diffusion.cpp
         }
         exec(command.toArray(String[]::new));
     }

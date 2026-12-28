@@ -9,12 +9,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-final class PngCodec {
+public final class PngCodec {
 
     private PngCodec() {
     }
 
-    static byte[] encode(PixelImage image) {
+    public static byte[] encode(PixelImage image) {
         return encode(image, true);
     }
 
@@ -23,6 +23,7 @@ final class PngCodec {
         int size = image.size();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PngWriter writer = new PngWriter(out, new ImageInfo(size, size, 8, alpha));
+        writer.getPixelsWriter().setDeflaterCompLevel(6); // 9 takes far longer for drawings and saves next to nothing
         ImageLineByte line = new ImageLineByte(writer.imgInfo);
         byte[] row = line.getScanlineByte();
         for (int y = 0; y < size; y++) {

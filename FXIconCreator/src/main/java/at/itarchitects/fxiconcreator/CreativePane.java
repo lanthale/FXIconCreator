@@ -1,19 +1,24 @@
 package at.itarchitects.fxiconcreator;
 
 import at.itarchitects.fxiconcreator.ai.CreativeService;
-import at.itarchitects.fxiconcreator.ai.CreativeService.Model;
-import at.itarchitects.fxiconcreator.ai.CreativeService.Proposal;
 import at.itarchitects.fxiconcreator.ai.CreativeService.Reason;
 import at.itarchitects.fxiconcreator.ai.CreativeService.Status;
-import at.itarchitects.fxiconcreator.ai.Variant;
+import at.itarchitects.fxiconcreator.ai.Drawing;
+import at.itarchitects.fxiconcreator.ai.Drawing.Style;
 import at.itarchitects.fxiconcreator.design.DesignRenderer;
 import at.itarchitects.fxiconcreator.design.IconDesign;
+import at.itarchitects.fxiconcreator.design.IconDesign.BackgroundShape;
+import at.itarchitects.fxiconcreator.export.PngCodec;
+import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
@@ -29,6 +34,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -40,15 +46,17 @@ import javafx.util.StringConverter;
 
 /**
  * The creative module. It is optional: it checks the computer when it is opened for the first time, asks
- * before it downloads a model, and shows why if it cannot be used.
+ * before it downloads the model, and shows why if it cannot be used.
  */
 final class CreativePane extends VBox {
 
     private static final Logger LOG = Logger.getLogger(CreativePane.class.getName());
-    private static final String MODEL = "AI_Model";
-    private static final String SWITCHED_OFF = "AI_Switched_Off";
-    /** Above this many seconds per design the next smaller model is offered. */
-    private static final double TOO_SLOW = 60;
+    private static final String TRY_ANYWAY = "AI_Try_Anyway";
+    private static final String STYLE = "AI_Style";
+    private static final String SHAPE = "AI_Shape";
+    private static final int PROPOSALS = 3;
+    private static final List<BackgroundShape> SHAPES =
+            List.of(BackgroundShape.ROUNDED, BackgroundShape.SQUARE, BackgroundShape.CIRCLE);
 
     private final Preferences preferences;
     private final Optional<CreativeService> service;
@@ -58,13 +66,13 @@ final class CreativePane extends VBox {
     private final VBox body = new VBox(10);
     private final Label message = new Label();
     private final TextArea requestField = new TextArea();
-    private final TextField refineField = new TextField();
-    private final HBox variants = new HBox(6);
+    private final TextField changeField = new TextField();
+    private final HBox proposals = new HBox(6);
     private final ToggleGroup selection = new ToggleGroup();
     private final ProgressBar progressBar = new ProgressBar();
-    private final ComboBox<Model> modelBox = new ComboBox<>();
+    private final ComboBox<Style> styleBox;
+    private final ComboBox<BackgroundShape> shapeBox;
     private Status status;
-    private boolean updatingModels;
     /** Answers that belong to an older task are ignored. */
     private int task;
 
@@ -72,7 +80,7 @@ final class CreativePane extends VBox {
         this.preferences = preferences;
         this.listener = listener;
         this.service = CreativeService.find(models);
-        switchedOff.set(service.isEmpty() || preferences.getBoolean(SWITCHED_OFF, false));
+        switchedOff.set(service.isEmpty());
 
         setSpacing(12);
         setPrefWidth(340);
@@ -93,54 +101,29 @@ final class CreativePane extends VBox {
         requestField.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
                 e.consume();
-                design(requestField.getText(), null);
+                draw();
             }
         });
-        refineField.setPromptText(Messages.get("ai.refine.prompt"));
-        refineField.setOnAction(e -> design(refineField.getText(), selected()));
+        changeField.setPromptText(Messages.get("ai.refine.prompt"));
+        changeField.setOnAction(e -> change());
         progressBar.setMaxWidth(Double.MAX_VALUE);
-        modelBox.setMaxWidth(Double.MAX_VALUE);
-        modelBox.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Model model) {
-                if (model == null) {
-                    return "";
-                }
-                String text = model.label() + ", " + gigabytes(model.bytes()) + " GB";
-                return status.recommended().filter(model.id()::equals).isPresent()
-                        ? Messages.get("ai.model.recommended", text) : text;
-            }
-
-            @Override
-            public Model fromString(String text) {
-                throw new UnsupportedOperationException();
-            }
-        });
-        modelBox.valueProperty().addListener((o, old, model) -> {
-            if (model != null && !updatingModels) {
-                preferences.put(MODEL, model.id());
-                showModel();
-            }
-        });
+        styleBox = choice(STYLE, List.of(Style.values()), "ai.style.");
+        shapeBox = choice(SHAPE, SHAPES, "shape.");
+        shapeBox.valueProperty().addListener((o, old, shape) -> showDrawings());
         getChildren().addAll(header, message, body);
     }
 
-    /** True if the computer is too weak; the pane then explains why. */
+    /** True if the computer is not suitable; the pane then explains why. */
     ReadOnlyBooleanProperty switchedOffProperty() {
         return switchedOff.getReadOnlyProperty();
     }
 
     void open() {
         if (service.isEmpty()) {
-            show(Messages.get("ai.off.no_worker"));
-            return;
+            show(Messages.get("ai.off.no_runtime"));
+        } else if (status == null || body.getChildren().isEmpty()) {
+            check();
         }
-        if (status != null && !body.getChildren().isEmpty()) {
-            return;
-        }
-        show(Messages.get("ai.checking"), progressBar);
-        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
-        run(service.get().probe(), this::checked);
     }
 
     /** Cancels what is running and frees the memory of the model. */
@@ -148,144 +131,195 @@ final class CreativePane extends VBox {
         task++;
         service.ifPresent(CreativeService::stop);
         if (status != null) {
-            showModel();
+            checked(status);
         } else {
             body.getChildren().clear();
         }
     }
 
-    private void checked(Status result) {
-        status = result;
-        updatingModels = true;
-        modelBox.getItems().setAll(result.models());
-        updatingModels = false;
-        String chosen = preferences.get(MODEL, null);
-        boolean off = preferences.getBoolean(SWITCHED_OFF, false);
-        if (!result.usable() || off || chosen == null && result.recommended().isEmpty()) {
-            Reason reason = off && result.reason() == Reason.OK ? Reason.TOO_SLOW : result.reason();
-            switchOff(Messages.get("ai.off." + reason.name().toLowerCase(Locale.ROOT)));
-            return;
-        }
-        use(chosen != null ? chosen : result.recommended().orElseThrow());
-    }
-
-    private void switchOff(String reason) {
-        switchedOff.set(true);
-        preferences.putBoolean(SWITCHED_OFF, true);
-        if (status.usable()) {
-            show(reason, button("ai.try", () -> use(status.models().getLast().id())));
-        } else {
-            show(reason);
-        }
-    }
-
-    private void use(String id) {
-        switchedOff.set(false);
-        preferences.putBoolean(SWITCHED_OFF, false);
-        preferences.put(MODEL, id);
-        updatingModels = true;
-        modelBox.setValue(status.model(id));
-        updatingModels = false;
-        showModel();
-    }
-
-    /** Shows the input fields, or the download if the model is missing. */
-    private void showModel() {
-        Model model = modelBox.getValue();
-        if (model == null) {
-            return;
-        }
-        Label modelLabel = new Label(Messages.get("ai.model"));
-        if (!model.installed()) {
-            show(Messages.get("ai.consent", model.label(), gigabytes(model.bytes())),
-                    button("ai.download", () -> download(model)), modelLabel, modelBox);
-            return;
-        }
-        Button design = button("ai.design", () -> design(requestField.getText(), null));
-        design.disableProperty().bind(requestField.textProperty().map(String::isBlank));
-        Button refine = button("ai.refine", () -> design(refineField.getText(), selected()));
-        refine.disableProperty().bind(refineField.textProperty().map(String::isBlank));
-        HBox.setHgrow(refineField, Priority.ALWAYS);
-        HBox refineRow = new HBox(6, refineField, refine);
-        boolean proposed = !variants.getChildren().isEmpty();
-        variants.setVisible(proposed);
-        variants.setManaged(proposed);
-        refineRow.setVisible(proposed);
-        refineRow.setManaged(proposed);
-        show("", requestField, design, variants, refineRow, modelLabel, modelBox,
-                button("ai.delete", () -> run(service.orElseThrow().delete(model.id()), done -> reload())));
-        requestField.requestFocus();
-    }
-
-    private void download(Model model) {
-        Label text = new Label(Messages.get("ai.downloading", model.label(), 0));
-        progressBar.setProgress(0);
-        show("", text, progressBar, button("ai.cancel", this::stop));
-        run(service.orElseThrow().download(model.id(), done -> Platform.runLater(() -> {
-            progressBar.setProgress(done);
-            text.setText(Messages.get("ai.downloading", model.label(), (int) (done * 100)));
-        })), done -> reload());
-    }
-
-    private void reload() {
+    private void check() {
+        show(Messages.get("ai.checking"), progressBar);
+        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
         run(service.orElseThrow().probe(), this::checked);
     }
 
-    private void design(String text, Variant base) {
-        Model model = modelBox.getValue();
-        if (text.isBlank() || model == null) {
+    private void checked(Status result) {
+        status = result;
+        boolean off = result.reason() == Reason.NOT_STARTING
+                || result.reason() != Reason.OK && !preferences.getBoolean(TRY_ANYWAY, false);
+        switchedOff.set(off);
+        if (!off) {
+            showInput();
             return;
         }
-        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
-        show(Messages.get(variants.getChildren().isEmpty() ? "ai.working.first" : "ai.working"), progressBar, button("ai.cancel", this::stop));
-        run(service.orElseThrow().design(model.id(), text.strip(), base), proposal -> {
-            propose(proposal);
-            refineField.clear();
-            showModel();
-            checkSpeed(model, proposal.seconds());
+        show(Messages.get("ai.off." + result.reason().name().toLowerCase(Locale.ROOT)));
+        if (result.reason() != Reason.NOT_STARTING) {
+            body.getChildren().add(button("ai.try", () -> {
+                preferences.putBoolean(TRY_ANYWAY, true);
+                checked(result);
+            }));
+        }
+    }
+
+    /** Shows the input fields, or the download if the model is missing. */
+    private void showInput() {
+        if (!status.installed()) {
+            show(Messages.get("ai.consent", gigabytes(status.missingBytes())), button("ai.download", this::download));
+            return;
+        }
+        Label hint = new Label(Messages.get("ai.hint"));
+        hint.setWrapText(true);
+        hint.getStyleClass().add("message");
+        Button draw = button("ai.design", this::draw);
+        draw.disableProperty().bind(requestField.textProperty().map(String::isBlank));
+        HBox choices = new HBox(6, new VBox(4, new Label(Messages.get("ai.style")), styleBox),
+                new VBox(4, new Label(Messages.get("icons.shape")), shapeBox));
+        show("", requestField, hint, choices, draw);
+        Drawing selected = selected();
+        if (selected != null) {
+            Button change = button("ai.refine", this::change);
+            change.disableProperty().bind(changeField.textProperty().map(String::isBlank));
+            HBox.setHgrow(changeField, Priority.ALWAYS);
+            body.getChildren().addAll(proposals, new HBox(6, changeField, change));
+            if (selected.isDraft()) {
+                Label draft = new Label(Messages.get("ai.full.hint"));
+                draft.setWrapText(true);
+                draft.getStyleClass().add("message");
+                body.getChildren().addAll(draft, button("ai.full", this::drawFull));
+            }
+        }
+        body.getChildren().add(button("ai.delete", () -> run(service.orElseThrow().delete(), done -> check())));
+        requestField.requestFocus();
+    }
+
+    private void download() {
+        Label text = new Label(Messages.get("ai.downloading", 0));
+        progressBar.setProgress(0);
+        show("", text, progressBar, button("ai.cancel", this::stop));
+        run(service.orElseThrow().download(done -> Platform.runLater(() -> {
+            progressBar.setProgress(done);
+            text.setText(Messages.get("ai.downloading", (int) (done * 100)));
+        })), done -> check());
+    }
+
+    private void draw() {
+        if (!requestField.getText().isBlank()) {
+            proposals.getChildren().clear();
+            propose(requestField.getText().strip(), 1);
+        }
+    }
+
+    /** One picture after the other needs less memory than all at once, and the first one shows up early. */
+    private void propose(String text, int number) {
+        work(Messages.get("ai.working", number, PROPOSALS));
+        run(service.orElseThrow().draw(text, styleBox.getValue(), seed(), progress()), drawing -> {
+            add(drawing);
+            if (number < PROPOSALS) {
+                propose(text, number + 1);
+            } else {
+                showInput();
+            }
         });
     }
 
-    private void propose(Proposal proposal) {
-        variants.getChildren().clear();
-        for (Variant variant : proposal.variants()) {
-            ImageView view = new ImageView(DesignRenderer.renderImage(variant.design(), 176));
-            view.setFitWidth(88);
-            view.setFitHeight(88);
-            ToggleButton button = new ToggleButton(null, view);
-            button.setAccessibleText(variant.symbol());
-            button.setUserData(variant);
-            button.setToggleGroup(selection);
-            button.getStyleClass().setAll("variant");
-            button.setOnAction(e -> {
-                button.setSelected(true); // a second click must not deselect
-                listener.accept(variant.design());
+    private void change() {
+        Drawing base = selected();
+        if (base != null && !changeField.getText().isBlank()) {
+            work(Messages.get("ai.changing"));
+            run(service.orElseThrow().change(base, changeField.getText().strip(), seed(), progress()), drawing -> {
+                changeField.clear();
+                replace(drawing);
             });
-            variants.getChildren().add(button);
         }
-        ((ToggleButton) variants.getChildren().getFirst()).fire();
     }
 
-    private Variant selected() {
-        return selection.getSelectedToggle() == null ? null : (Variant) selection.getSelectedToggle().getUserData();
+    private void drawFull() {
+        Drawing draft = selected();
+        work(Messages.get("ai.full.working"));
+        IconDesign picture = IconDesign.ofImage(image(draft));
+        byte[] enlarged = PngCodec.encode(DesignRenderer.render(picture, Drawing.FULL));
+        run(service.orElseThrow().refine(draft, enlarged, progress()), this::replace);
     }
 
-    private void checkSpeed(Model model, double seconds) {
-        if (seconds <= TOO_SLOW) {
-            return;
+    private void work(String text) {
+        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+        show(text, progressBar, proposals, button("ai.cancel", this::stop));
+        proposals.setDisable(true);
+    }
+
+    /** The bar only starts to move when the model has been loaded. */
+    private DoubleConsumer progress() {
+        int current = task + 1; // run() counts up
+        return done -> Platform.runLater(() -> {
+            if (current == task) {
+                progressBar.setProgress(done);
+            }
+        });
+    }
+
+    private static long seed() {
+        return ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE);
+    }
+
+    private void add(Drawing drawing) {
+        ToggleButton button = new ToggleButton();
+        button.setToggleGroup(selection);
+        button.getStyleClass().setAll("variant");
+        button.setOnAction(e -> {
+            button.setSelected(true); // a second click must not deselect
+            listener.accept(design(drawing(button)));
+            showInput();
+        });
+        proposals.getChildren().add(button);
+        set(button, drawing);
+        if (proposals.getChildren().size() == 1) {
+            button.setSelected(true);
+            listener.accept(design(drawing));
         }
-        if (model.smaller() == null) {
-            switchOff(Messages.get("ai.tooslow", Math.round(seconds)));
-            return;
+    }
+
+    private void replace(Drawing drawing) {
+        set((ToggleButton) selection.getSelectedToggle(), drawing);
+        listener.accept(design(drawing));
+        showInput();
+    }
+
+    private void set(ToggleButton button, Drawing drawing) {
+        ImageView view = new ImageView(DesignRenderer.renderImage(design(drawing), 176));
+        view.setFitWidth(88);
+        view.setFitHeight(88);
+        button.setGraphic(view);
+        button.setAccessibleText(drawing.description());
+        button.setUserData(drawing);
+    }
+
+    /** Applies another shape to the drawings that are already there. */
+    private void showDrawings() {
+        proposals.getChildren().forEach(b -> set((ToggleButton) b, drawing(b)));
+        if (selected() != null) {
+            listener.accept(design(selected()));
         }
-        Model smaller = status.model(model.smaller());
-        message.setText(Messages.get("ai.slow", Math.round(seconds), smaller.label()));
-        Button change = new Button(Messages.get("ai.switch", smaller.label()));
-        change.setOnAction(e -> use(smaller.id()));
-        body.getChildren().addFirst(change);
+    }
+
+    private Drawing selected() {
+        return proposals.getChildren().stream().filter(b -> ((ToggleButton) b).isSelected())
+                .map(CreativePane::drawing).findFirst().orElse(null);
+    }
+
+    private static Drawing drawing(Node button) {
+        return (Drawing) button.getUserData();
+    }
+
+    private IconDesign design(Drawing drawing) {
+        return IconDesign.ofPicture(image(drawing), shapeBox.getValue());
+    }
+
+    private static Image image(Drawing drawing) {
+        return new Image(new ByteArrayInputStream(drawing.png()));
     }
 
     private void show(String text, Node... content) {
+        proposals.setDisable(false);
         message.setText(text);
         message.setManaged(!text.isEmpty());
         body.getChildren().setAll(content);
@@ -307,11 +341,32 @@ final class CreativePane extends VBox {
             if (status == null) {
                 body.getChildren().clear();
             } else {
-                showModel();
+                showInput();
             }
             message.setText(Messages.get("ai.failed", cause.getMessage()));
             message.setManaged(true);
         }));
+    }
+
+    /** A box that remembers its value. The labels are the messages with the prefix. */
+    private <E extends Enum<E>> ComboBox<E> choice(String key, List<E> values, String prefix) {
+        ComboBox<E> box = new ComboBox<>();
+        box.getItems().setAll(values);
+        box.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(E value) {
+                return value == null ? "" : Messages.get(prefix + value.name().toLowerCase(Locale.ROOT));
+            }
+
+            @Override
+            public E fromString(String text) {
+                throw new UnsupportedOperationException();
+            }
+        });
+        String saved = preferences.get(key, "");
+        box.setValue(values.stream().filter(v -> v.name().equals(saved)).findFirst().orElse(values.getFirst()));
+        box.valueProperty().addListener((o, old, value) -> preferences.put(key, value.name()));
+        return box;
     }
 
     private static Button button(String key, Runnable action) {

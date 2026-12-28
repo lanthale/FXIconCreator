@@ -2,7 +2,6 @@ package at.itarchitects.fxiconcreator.design;
 
 import at.itarchitects.fxiconcreator.design.IconDesign.Background;
 import at.itarchitects.fxiconcreator.design.IconDesign.Bitmap;
-import at.itarchitects.fxiconcreator.design.IconDesign.Form;
 import at.itarchitects.fxiconcreator.design.IconDesign.Glyph;
 import at.itarchitects.fxiconcreator.design.IconDesign.Layer;
 import at.itarchitects.fxiconcreator.design.IconDesign.Placement;
@@ -31,7 +30,6 @@ import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Paint;
 import javafx.scene.paint.Stop;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Shape;
 import javafx.scene.transform.Transform;
@@ -97,7 +95,13 @@ public final class DesignRenderer {
             group.getChildren().add(background);
         }
         for (Layer layer : design.layers()) {
-            group.getChildren().add(node(layer, targetSize));
+            Node node = node(layer, targetSize);
+            Shape outline = layer instanceof Bitmap ? background(design.background()) : null;
+            if (outline != null) {
+                node = new Group(node);
+                node.setClip(outline);
+            }
+            group.getChildren().add(node);
         }
         return group;
     }
@@ -138,25 +142,12 @@ public final class DesignRenderer {
                 outline.setFill(glyph.color());
                 yield fit(outline, glyph.placement());
             }
-            case Form form -> fit(form(form), form.placement());
             case Vector vector -> fitVector(vector);
             case Bitmap bitmap -> {
                 int pixels = Math.max(1, (int) Math.round(targetSize * bitmap.placement().size()));
                 yield fit(new ImageView(ImageScaler.scaleTowards(bitmap.image(), pixels)), bitmap.placement());
             }
         };
-    }
-
-    private static Shape form(Form form) {
-        Shape shape = switch (form.kind()) {
-            case CIRCLE -> new Circle(50);
-            case RING -> Shape.subtract(new Circle(50), new Circle(38));
-            case SQUARE -> new Rectangle(100, 100);
-            case DIAMOND -> new Polygon(50, 0, 100, 50, 50, 100, 0, 50);
-            case TRIANGLE -> new Polygon(50, 0, 100, 90, 0, 90);
-        };
-        shape.setFill(form.color());
-        return shape;
     }
 
     /** Unlike other layers, SVG files keep the margins given by their view box. */

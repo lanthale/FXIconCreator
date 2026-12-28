@@ -6,7 +6,7 @@
 
     <groupId>at.ITArchitects</groupId>
     <artifactId>FXIconCreator</artifactId>
-    <version>1.2.1-SNAPSHOT</version>
+    <version>1.3.0-SNAPSHOT</version>
     
     <description>FXIconCreator is a tool for creating app icons from fonts or images</description>
 
@@ -14,7 +14,7 @@
         <main-class>at.itarchitects.fxiconcreator.App</main-class>        
         <app.name>FXIconCreator</app.name>        
         <maven.build.timestamp.format>yy.ww.WWkkmm</maven.build.timestamp.format>
-        <app.version>1.2.1</app.version>        
+        <app.version>1.3.0</app.version>        
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- GraalVM is available for JDK 25, the current LTS. -->
         <maven.compiler.release>25</maven.compiler.release>
@@ -24,6 +24,10 @@
         <jackson.version>2.23.1</jackson.version>
         <junit.version>6.1.3</junit.version>
         <reachability.version>1.0.0-RC5</reachability.version>
+        <!-- stable-diffusion.cpp, which draws the pictures. The profiles below choose the build for the platform. -->
+        <sd.release>master-1352-400a530</sd.release>
+        <sd.build>sd-master-400a530-bin</sd.build>
+        <sd.skip>true</sd.skip>
         <!-- dmg, msi or deb by default; app-image stops before the installer -->
         <jpackage.type>installer</jpackage.type>
         <!-- Replaced on Windows, where the icon has to be linked into the binary -->
@@ -393,6 +397,28 @@
                 </configuration>
             </plugin>
             <plugin>
+                <!-- Kept in the local Maven repository, so it is only downloaded once. -->
+                <groupId>io.github.download-maven-plugin</groupId>
+                <artifactId>download-maven-plugin</artifactId>
+                <version>2.2.0</version>
+                <executions>
+                    <execution>
+                        <id>stable-diffusion</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>wget</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${sd.skip}</skip>
+                            <url>https://github.com/leejet/stable-diffusion.cpp/releases/download/${sd.release}/${sd.build}-${sd.platform}.zip</url>
+                            <sha256>${sd.sha256}</sha256>
+                            <unpack>true</unpack>
+                            <outputDirectory>${project.build.directory}/ai</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <!-- Plugin to make working with JavaFX nicer. See https://github.com/openjfx/javafx-maven-plugin -->
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
@@ -576,6 +602,40 @@
             </activation>
             <properties>
                 <platform>mac</platform>
+            </properties>
+        </profile>
+        <!-- Other platforms have no build of stable-diffusion.cpp. The app then works without drawing. -->
+        <profile>
+            <id>sd-macos</id>
+            <activation>
+                <os><family>mac</family><arch>aarch64</arch></os>
+            </activation>
+            <properties>
+                <sd.skip>false</sd.skip>
+                <sd.platform>Darwin-macOS-26.7.3-arm64</sd.platform>
+                <sd.sha256>102e391f5a3cebfba1c31aa78d00bf3f26a6f5fcb013e5100797234af396a904</sd.sha256>
+            </properties>
+        </profile>
+        <profile>
+            <id>sd-windows</id>
+            <activation>
+                <os><family>windows</family><arch>amd64</arch></os>
+            </activation>
+            <properties>
+                <sd.skip>false</sd.skip>
+                <sd.platform>win-vulkan-x64</sd.platform>
+                <sd.sha256>8deed846e8ca3d3aff009f64bbde37b23719b9484e8fd091382640bfecce694a</sd.sha256>
+            </properties>
+        </profile>
+        <profile>
+            <id>sd-linux</id>
+            <activation>
+                <os><name>linux</name><arch>amd64</arch></os>
+            </activation>
+            <properties>
+                <sd.skip>false</sd.skip>
+                <sd.platform>Linux-Ubuntu-24.04-x86_64-vulkan</sd.platform>
+                <sd.sha256>62a5d3f3913ec80cda499c2d2bd52e6d2e49eff6aa021dfbb2a5aa2bb8193d61</sd.sha256>
             </properties>
         </profile>
         <!-- Installer with the native app: mvn clean package -Ppackage in the top folder, with GraalVM Community Edition 25 -->

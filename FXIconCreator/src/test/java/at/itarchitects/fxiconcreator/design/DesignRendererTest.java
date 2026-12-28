@@ -142,4 +142,18 @@ class DesignRendererTest {
             assertEquals(128, p & 255, 12);
         }
     }
+
+    @Test
+    void pictureIsCutToTheShape() {
+        IconDesign design = IconDesign.ofPicture(DesignRenderer.renderImage(IconDesign.ofGlyph("mdi2r-rocket",
+                Color.WHITE, Color.PURPLE), 512), BackgroundShape.ROUNDED);
+        for (int size : List.of(32, 1024)) {
+            PixelImage image = DesignRenderer.render(design, size);
+            assertEquals(0, pixel(image, 0, 0) >>> 24);
+            assertEquals(255, pixel(image, 0.5, 0.05) >>> 24);
+        }
+        PixelImage square = DesignRenderer.render(design.withBackground(
+                design.background().withShape(BackgroundShape.SQUARE)), 1024);
+        assertEquals(255, pixel(square, 0, 0) >>> 24); // iOS rounds the corners itself
+    }
 }

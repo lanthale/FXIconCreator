@@ -1,134 +1,173 @@
 package at.itarchitects.fxiconcreator.ai;
 
-import at.itarchitects.fxiconcreator.design.IkonCatalog;
-import at.itarchitects.fxiconcreator.design.IkonCatalog.Entry;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import at.itarchitects.fxiconcreator.ai.Drawing.Style;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.DoubleConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-/** Turns words into icon designs. All methods return at once; results arrive on a background thread. */
-public final class CreativeService implements AutoCloseable {
-
-    /** @param smaller id of the next smaller model, or null */
-    public record Model(String id, String label, long bytes, boolean installed, String smaller) {
-    }
+/**
+ * Draws icons from words, one task after the other. All methods return at once; results and progress arrive
+ * on a background thread.
+ */
+public final class CreativeService {
 
     public enum Reason {
-        OK, NO_NATIVE_LIBRARY, TOO_LITTLE_MEMORY, TOO_SLOW
+        OK, NOT_STARTING, TOO_LITTLE_MEMORY, NO_GRAPHICS
     }
 
     /**
-     * @param recommended id of the model that suits this computer, empty if none does
-     * @param usable false if no model can run here at all
+     * @param reason why this computer is not suitable, or OK
+     * @param installed true if the model has been downloaded
+     * @param missingBytes size of the download
      */
-    public record Status(Optional<String> recommended, Reason reason, boolean usable, List<Model> models) {
-
-        public Model model(String id) {
-            return models.stream().filter(m -> m.id().equals(id)).findFirst().orElse(models.getLast());
-        }
+    public record Status(Reason reason, boolean installed, long missingBytes) {
     }
 
-    /** @param seconds how long the model took for the blueprint */
-    public record Proposal(List<Variant> variants, double seconds) {
+    private static final Logger LOG = Logger.getLogger(CreativeService.class.getName());
+    /** Computers with 8 GB report a little less, because the graphics unit reserves some. */
+    private static final long SMALLEST_MEMORY = 7_000_000_000L;
+    /**
+     * How much of the draft is drawn anew in full size. This gives sharper lines without changing the
+     * picture; with 0.3 the colors were already different. Only the last two of the steps are needed for it.
+     */
+    private static final List<String> ENLARGE = List.of("--strength", "0.15", "--steps", "8", "--init-img");
+    private static final List<String> DRAW = List.of("--steps", "4"); // the model was distilled for this number
+    private static final List<String> CHANGE = List.of("--steps", "4", "--ref-image");
+
+    private final ImageRuntime runtime;
+    private final ModelStore store;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("ai").factory());
+    private Future<?> current;
+
+    CreativeService(ImageRuntime runtime, ModelStore store) {
+        this.runtime = runtime;
+        this.store = store;
     }
 
-    private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
-    private static final int CANDIDATES = 24;
-    /** Used if none of the keywords matches any symbol. */
-    private static final List<String> FALLBACK = List.of("star", "shape", "cube");
-
-    private final AiClient client;
-    private final IkonCatalog catalog;
-
-    CreativeService(AiClient client, IkonCatalog catalog) {
-        this.client = client;
-        this.catalog = catalog;
-    }
-
-    /** Empty if the worker is not part of this installation. */
+    /** Empty if stable-diffusion.cpp is not part of this installation. */
     public static Optional<CreativeService> find(Path models) {
-        return WorkerLocator.command(models).map(c -> new CreativeService(new AiClient(c), IkonCatalog.get()));
+        return ImageRuntime.find().map(r -> new CreativeService(r, new ModelStore(models)));
     }
 
     public CompletableFuture<Status> probe() {
-        return client.send(request("probe", null), p -> { }).thenApply(answer -> {
-            List<Model> models = answer.path("models").valueStream().map(m -> new Model(m.path("id").asText(),
-                    m.path("label").asText(), m.path("bytes").asLong(), m.path("installed").asBoolean(),
-                    m.path("smaller").asText(null))).toList();
-            return new Status(Optional.ofNullable(answer.path("recommended").asText(null)),
-                    Reason.valueOf(answer.path("reason").asText()), answer.path("usable").asBoolean(), models);
-        });
+        return submit(() -> new Status(check(), store.isInstalled(), store.missingBytes()));
     }
 
-    public CompletableFuture<Void> download(String model, DoubleConsumer progress) {
-        return client.send(request("download", model),
-                p -> progress.accept(p.path("done").asDouble() / Math.max(1, p.path("total").asDouble())))
-                .thenAccept(answer -> { });
-    }
-
-    public CompletableFuture<Void> delete(String model) {
-        return client.send(request("delete", model), p -> { }).thenAccept(answer -> { });
-    }
-
-    /** @param base the variant to change, or null for a new design */
-    public CompletableFuture<Proposal> design(String model, String text, Variant base) {
-        ObjectNode request = request("design", model).put("text", text);
-        Palette.names().forEach(request.putArray("colors")::add);
-        if (base != null) {
-            request.set("previous", base.blueprint().toJson());
-        }
-        return client.send(request, p -> { }).thenCompose(answer -> {
-            Blueprint blueprint = Blueprint.parse(answer.path("blueprint"));
-            double seconds = answer.path("seconds").asDouble();
-            boolean keepSymbol = base != null && base.blueprint().keywords().equals(blueprint.keywords());
-            return symbols(model, text, blueprint, keepSymbol ? base.symbol() : null)
-                    .thenApply(symbols -> new Proposal(Variant.create(blueprint, symbols), seconds));
-        });
-    }
-
-    /** Lets the model choose from symbols that exist, so it cannot invent any. */
-    private CompletableFuture<List<String>> symbols(String model, String text, Blueprint blueprint, String keep) {
-        if (keep != null) {
-            return CompletableFuture.completedFuture(List.of(keep));
-        }
-        List<Entry> found = catalog.search(blueprint.keywords(), CANDIDATES);
-        List<Entry> candidates = found.isEmpty() ? catalog.search(FALLBACK, CANDIDATES) : found;
-        if (candidates.size() <= 3) {
-            return CompletableFuture.completedFuture(candidates.stream().map(Entry::literal).toList());
-        }
-        ObjectNode request = request("pick", model).put("text", text + " (" + String.join(", ", blueprint.keywords()) + ")")
-                .put("count", 3);
-        candidates.forEach(c -> request.withArray("candidates").add(c.label()));
-        return client.send(request, p -> { }).thenApply(answer -> {
-            List<String> picked = new ArrayList<>();
-            for (JsonNode pick : answer.path("picks")) {
-                if (pick.asInt(-1) >= 0 && pick.asInt() < candidates.size()) {
-                    picked.add(candidates.get(pick.asInt()).literal());
-                }
+    private Reason check() throws InterruptedException {
+        try {
+            if (!runtime.hasGraphics()) {
+                return Reason.NO_GRAPHICS;
             }
-            candidates.stream().map(Entry::literal).filter(l -> !picked.contains(l)).limit(3).forEach(picked::add);
-            return picked;
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "stable-diffusion.cpp does not start", e);
+            return Reason.NOT_STARTING;
+        }
+        return totalMemory() < SMALLEST_MEMORY ? Reason.TOO_LITTLE_MEMORY : Reason.OK;
+    }
+
+    private static long totalMemory() {
+        if (ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean system) {
+            return system.getTotalMemorySize();
+        }
+        return Long.MAX_VALUE; // unknown, so let the user try
+    }
+
+    public CompletableFuture<Void> download(DoubleConsumer progress) {
+        return submit(() -> {
+            store.download(progress);
+            return null;
         });
     }
 
-    private static ObjectNode request(String command, String model) {
-        ObjectNode request = NODES.objectNode().put("cmd", command);
-        return model == null ? request : request.put("model", model);
+    public CompletableFuture<Void> delete() {
+        return submit(() -> {
+            store.delete();
+            return null;
+        });
     }
 
-    /** Cancels running requests and frees the memory of the model. The service can still be used afterwards. */
-    public void stop() {
-        client.close();
+    public CompletableFuture<Drawing> draw(String description, Style style, long seed, DoubleConsumer progress) {
+        return submit(() -> new Drawing(run(style.prompt(description), seed, Drawing.DRAFT, DRAW, null, progress),
+                description, style, seed, Drawing.DRAFT));
     }
 
-    @Override
-    public void close() {
-        stop();
+    /** Changes a drawing as told, for example "make the background green". */
+    public CompletableFuture<Drawing> change(Drawing base, String wish, long seed, DoubleConsumer progress) {
+        return submit(() -> new Drawing(run(wish, seed, Drawing.DRAFT, CHANGE, base.png(), progress),
+                base.description() + ", " + wish, base.style(), seed, Drawing.DRAFT));
+    }
+
+    /** @param enlarged the draft, already scaled to the full size, as PNG */
+    public CompletableFuture<Drawing> refine(Drawing draft, byte[] enlarged, DoubleConsumer progress) {
+        return submit(() -> new Drawing(run(draft.style().prompt(draft.description()), draft.seed(), Drawing.FULL,
+                ENLARGE, enlarged, progress),
+                draft.description(), draft.style(), draft.seed(), Drawing.FULL));
+    }
+
+    /**
+     * Texts and pictures are passed as files with relative names, so neither quotes nor umlauts in the text
+     * or in the name of the user can get damaged on the command line.
+     *
+     * @param options the last one takes the name of the picture, if there is one
+     */
+    private byte[] run(String prompt, long seed, int size, List<String> options, byte[] picture, DoubleConsumer progress)
+            throws IOException, InterruptedException {
+        Path directory = store.directory();
+        Path promptFile = directory.resolve("prompt.txt");
+        Path input = directory.resolve("input.png");
+        Path output = directory.resolve("output.png");
+        try {
+            Files.writeString(promptFile, prompt);
+            List<String> arguments = new ArrayList<>(List.of(
+                    "--diffusion-model", ModelFile.IMAGE.file, "--llm", ModelFile.TEXT.file, "--vae", ModelFile.DECODER.file,
+                    "--prompt-file", promptFile.getFileName().toString(), "--output", output.getFileName().toString(),
+                    "--cfg-scale", "1", "--seed", Long.toString(seed),
+                    "--width", Integer.toString(size), "--height", Integer.toString(size), "--disable-image-metadata"));
+            arguments.addAll(options);
+            if (picture != null) {
+                Files.write(input, picture);
+                arguments.add(input.getFileName().toString());
+            }
+            runtime.draw(directory, arguments, progress);
+            return Files.readAllBytes(output);
+        } finally {
+            for (Path file : List.of(promptFile, input, output)) {
+                Files.deleteIfExists(file);
+            }
+        }
+    }
+
+    private synchronized <T> CompletableFuture<T> submit(Callable<T> work) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        current = executor.submit(() -> {
+            try {
+                runtime.allow();
+                result.complete(work.call());
+            } catch (Throwable t) {
+                result.completeExceptionally(t);
+            }
+        });
+        return result;
+    }
+
+    /** Cancels what is running and frees its memory. The service can still be used afterwards. */
+    public synchronized void stop() {
+        if (current != null) {
+            current.cancel(true); // ends a download
+            runtime.stop();
+        }
     }
 }
