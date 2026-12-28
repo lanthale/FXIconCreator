@@ -12,28 +12,33 @@ Reason for creating such an app was that I had to create app icons out of png fi
 | Platform | Output |
 |---|---|
 | Windows | `icon.ico` with 14 sizes from 16 to 256 pixels; MSIX assets in all scales and target sizes, plated and unplated for light and dark, with a manifest snippet |
-| macOS | `icon.icns` up to 1024 pixels including Retina; `AppIcon.icon` for Icon Composer; `AppIcon.appiconset` |
+| macOS | `icon.icns` up to 1024 pixels including Retina, with the margin of Apple's icon grid; `AppIcon.icon` for Icon Composer; `AppIcon.appiconset` |
 | iOS | `AppIcon.appiconset` with light, dark and tinted variants |
 | Linux | `hicolor` theme folders from 16 to 512 pixels, scalable and symbolic SVG, templates for the `.desktop` and MetaInfo files |
 | Android | launcher icons for all densities |
 
-SVG files are only created from symbols, designs and SVG files, not from PNG images.
+SVG files are only created from symbols and SVG files, not from PNG images and drawings.
 
 ## Design with words
 
-Describe your app and the colors you like, in English or German: "weather app in blue with a sun". A small language
-model proposes three designs, which you can refine ("darker", "use a guitar") and export like any other icon.
+Describe the icon you have in mind: "an owl reading a book, purple background". The image model FLUX.2 klein draws three
+proposals, as an illustration or in a flat style. You can change the one you like ("add glasses, green background"),
+have it redrawn in 1024 x 1024 pixels and export it like any other icon. German works too, but the model understands
+English better.
 
-- Everything runs on your computer. Only the model is downloaded once from huggingface.co, after you have agreed.
-- The app measures memory and speed and recommends a model. You can choose another one or delete it at any time.
+- Everything runs on your computer. Only the model (5.1 GB) is downloaded once from huggingface.co, after you have
+  agreed. You can delete it at any time.
+- A drawing consists of pixels, so there is no SVG version of it.
 
-| Model | Download | Recommended from |
-|---|---|---|
-| Qwen3.5 4B | 2.6 GB | 16 GB memory |
-| Qwen3 1.7B | 1.1 GB | 8 GB memory |
-| Qwen3.5 0.8B | 0.5 GB | 8 GB memory, if little of it is free or the computer is slow |
+| Needed | |
+|---|---|
+| Memory | 8 GB, better 16 GB. The model uses about 4 GB while it draws |
+| macOS | Apple silicon with macOS 26 or later |
+| Windows | graphics unit with a current driver (Vulkan) |
+| Linux | graphics unit with Vulkan, x86-64, glibc 2.38 or later, for example Ubuntu 24.04 |
 
-The function is optional. On computers that are too weak it is switched off; the rest of the app is not affected.
+On an Apple M5 the three proposals take about 35 seconds and the full size about 25 seconds. The function is optional: on other
+computers it is switched off, the rest of the app is not affected.
 
 ## Installation notes
 - Windows: Execute the installer. If defender is poping up please click on "more info" and then on "run anyway"
@@ -56,13 +61,26 @@ Run these commands in the top folder:
 | `mvn clean package -Ppackage` | installer with the native app in `FXIconCreator/target` (dmg, msi or deb) |
 | `mvn clean package -Ppackage-jvm` | the same on a normal Java runtime, builds faster |
 | `mvn clean package` | compiles and tests only |
-| `mvn -f FXIconCreator javafx:run` | starts the app; design with words needs a `mvn package` in the top folder first |
+| `mvn -f FXIconCreator javafx:run` | starts the app; design with words needs a `mvn package` first |
 
 `-Djpackage.type=app-image` skips the installer. An installer can only be built on its own platform; the GitHub workflow
 builds all three.
 
-The language model runs in a process of its own (`FXIconAI`) on a small Java runtime inside the package, so that its
-memory is freed when you close the function.
+The pictures are drawn by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). The build downloads
+its release for the platform, checks the hash and puts it into the package. The app starts it as a program of its own for
+every picture, so that its memory is free again afterwards. To update it, change `sd.release`, `sd.build` and the
+profiles `sd-*` in `FXIconCreator/pom.xml`.
+
+The icon of the app is drawn in `FXIconCreator/res/source`: `icon.svg`, `icon-small.svg` for sizes up to 32 pixels and
+`AppIcon.icon` for Icon Composer. After a change, export the files in `res/win`, `res/linux`, `res/osx` and
+`src/main/resources/img` again. `Assets.car` is made with Xcode 26 or later. `actool` needs absolute paths:
+
+```
+cd FXIconCreator && mkdir -p target/icon
+xcrun actool "$PWD/res/source/AppIcon.icon" --compile "$PWD/target/icon" --platform macosx \
+  --minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist "$PWD/target/icon/icon.plist"
+cp target/icon/Assets.car res/osx/
+```
 
 JavaFX and `jfx-static-libs` must have matching versions.
 
@@ -78,12 +96,10 @@ All the credit goes to the following open source projects:
 - icns https://github.com/gino0631/icns
 - PNGJ https://github.com/leonbloy/pngj
 - Jackson https://github.com/FasterXML/jackson and Apache Commons Text https://commons.apache.org/text
-- LangChain4j https://github.com/langchain4j/langchain4j
-- llama.cpp https://github.com/ggml-org/llama.cpp and its Java binding `net.ladenthin:llama`
-- OSHI https://github.com/oshi/oshi
-- Qwen https://huggingface.co/Qwen (Apache 2.0), converted by Unsloth https://huggingface.co/unsloth
-- GraalVM Community Edition https://github.com/oracle/graal (GPL 2 with Classpath Exception). The packages contain its
-  Java runtime
+- stable-diffusion.cpp https://github.com/leejet/stable-diffusion.cpp and ggml https://github.com/ggml-org/ggml (MIT)
+- FLUX.2 klein 4B https://huggingface.co/black-forest-labs (Apache 2.0) with the text model Qwen3 4B
+  https://huggingface.co/Qwen (Apache 2.0), converted by leejet and Unsloth
+- GraalVM Community Edition https://github.com/oracle/graal (GPL 2 with Classpath Exception)
 
 ## License
 FXIconCreator is licensed under the [GNU General Public License, version 3](LICENSE).

@@ -24,21 +24,18 @@ jobs:
           installer: dmg
           image: FXIconCreator.app/Contents
           launcher: MacOS/FXIconCreator
-          java: runtime/Contents/Home/bin/java
-          ai: app/ai
+          ai: app/ai/sd-cli
         - os: windows-latest
           installer: msi
           image: FXIconCreator
           launcher: FXIconCreator.exe
-          java: runtime/bin/java.exe
-          ai: app/ai
+          ai: app/ai/sd-cli.exe
         # The binary needs at least the glibc of the system it was built on, so not the newest one.
         - os: ubuntu-22.04
           installer: deb
           image: FXIconCreator
           launcher: bin/FXIconCreator
-          java: lib/runtime/bin/java
-          ai: lib/app/ai
+          ai: lib/app/ai/sd-cli
 
     runs-on: ${{ matrix.os }}
 
@@ -72,11 +69,10 @@ jobs:
       if: runner.os == 'Linux'
       run: xvfb-run -a mvn -B clean package -Ppackage
 
-    - name: Start the app and the AI worker
+    - name: Start the app and the image program
       env:
         IMAGE: FXIconCreator/target/installer/${{ matrix.image }}
         LAUNCHER: ${{ matrix.launcher }}
-        JAVA: ${{ matrix.java }}
         AI: ${{ matrix.ai }}
       run: |
         START=""
@@ -88,11 +84,10 @@ jobs:
         kill -0 $APP
         if grep -q "Exception" app.log; then exit 1; fi
         kill $APP || true
-        # The same options as in WorkerLocator: the packaged runtime comes without the Graal compiler.
-        echo '{"id":1,"cmd":"probe"}' | "$IMAGE/$JAVA" -Xmx512m -XX:+UseSerialGC \
-          -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockExperimentalVMOptions -XX:-EnableJVMCI -XX:-UseJVMCICompiler \
-          --enable-native-access=ALL-UNNAMED -cp "$IMAGE/$AI/*" at.itarchitects.fxiconai.Worker models | tee worker.log
-        grep -q '"type":"result"' worker.log
+        # stable-diffusion.cpp needs Vulkan and a newer glibc than the Linux runner has, so only check that it is there.
+        # Windows runners have no Vulkan either, it comes with the graphics driver.
+        test -x "$IMAGE/$AI"
+        if [ "$RUNNER_OS" = "macOS" ]; then "$IMAGE/$AI" --list-devices; fi
 
     - name: Add the processor to the name of the macOS installer
       if: runner.os == 'macOS'
