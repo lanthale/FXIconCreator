@@ -1,6 +1,6 @@
 {
   "resources": [
-    {"glob": "img/icon_source512.png"},
+    {"glob": "img/*.png"},
     {"bundle": "i18n.messages"},
     {"glob": "i18n/*.properties"},
     {"glob": "META-INF/resources/**"},

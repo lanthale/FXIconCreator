@@ -86,7 +86,12 @@ public class App extends Application {
         }        
 
         stage.setScene(scene);
-        stage.getIcons().add(new Image(getClass().getResourceAsStream("/img/icon_source512.png")));
+        // On macOS this would replace the icon of the app bundle in the Dock while the app is running.
+        if (!System.getProperty("os.name").startsWith("Mac")) {
+            for (int size : new int[]{16, 24, 32, 48, 64, 128, 256}) {
+                stage.getIcons().add(new Image(getClass().getResourceAsStream("/img/icon" + size + ".png")));
+            }
+        }
         stage.show();        
     }
 

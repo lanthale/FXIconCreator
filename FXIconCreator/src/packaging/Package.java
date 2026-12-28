@@ -82,6 +82,7 @@ public class Package {
             replaceLauncher(image);
         }
         if (MAC) {
+            layeredIcon(image);
             // The content has changed, so the signature must be renewed. "-" needs no certificate.
             exec("codesign", "--force", "--deep", "--sign", options.getOrDefault("sign", "-"), image.toString());
         }
@@ -139,6 +140,12 @@ public class Package {
         }
         exec(command.toArray(String[]::new));
         return work.resolve(MAC ? name + ".app" : name);
+    }
+
+    /** Since macOS 26 the system draws icons from layers. Older versions use the .icns file. */
+    private void layeredIcon(Path image) throws Exception {
+        Files.copy(base.resolve("res/osx/Assets.car"), image.resolve("Contents/Resources/Assets.car"));
+        exec("plutil", "-insert", "CFBundleIconName", "-string", "AppIcon", image.resolve("Contents/Info.plist").toString());
     }
 
     private void replaceLauncher(Path image) throws IOException {

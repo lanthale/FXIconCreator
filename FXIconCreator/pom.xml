@@ -6,7 +6,7 @@
 
     <groupId>at.ITArchitects</groupId>
     <artifactId>FXIconCreator</artifactId>
-    <version>1.2.0-SNAPSHOT</version>
+    <version>1.2.1-SNAPSHOT</version>
     
     <description>FXIconCreator is a tool for creating app icons from fonts or images</description>
 
@@ -14,7 +14,7 @@
         <main-class>at.itarchitects.fxiconcreator.App</main-class>        
         <app.name>FXIconCreator</app.name>        
         <maven.build.timestamp.format>yy.ww.WWkkmm</maven.build.timestamp.format>
-        <app.version>1.2.0</app.version>        
+        <app.version>1.2.1</app.version>        
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- GraalVM is available for JDK 25, the current LTS. -->
         <maven.compiler.release>25</maven.compiler.release>

@@ -44,6 +44,19 @@ public record PixelImage(int size, int[] argb) {
         return new PixelImage(canvas, out);
     }
 
+    /** Side of the smallest centered square that holds everything but soft shadows. At least 1. */
+    public int visibleExtent() {
+        int extent = 1;
+        for (int i = 0; i < argb.length; i++) {
+            if (argb[i] >>> 24 >= 128) {
+                int x = Math.abs(2 * (i % size) + 1 - size) + 1;
+                int y = Math.abs(2 * (i / size) + 1 - size) + 1;
+                extent = Math.max(extent, Math.max(x, y));
+            }
+        }
+        return extent;
+    }
+
     private static int blend(int top, int bottom, int alpha) {
         return ((top & 255) * alpha + (bottom & 255) * (255 - alpha) + 127) / 255;
     }

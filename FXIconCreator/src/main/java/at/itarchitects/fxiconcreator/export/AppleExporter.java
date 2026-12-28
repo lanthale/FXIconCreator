@@ -24,26 +24,39 @@ final class AppleExporter {
     private static final JsonMapper JSON = new JsonMapper();
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
     private static final int MASTER = 1024;
+    /** Apple's icon grid for macOS: the shape fills 824 of 1024 pixels, the rest is margin. */
+    private static final int MAC_SHAPE = 824;
 
     private AppleExporter() {
     }
 
     static void exportMac(IconSource source, Path directory) throws IOException {
         Files.createDirectories(directory);
-        IcnsWriter.write(source::at, directory.resolve("icon.icns"));
+        double scale = macScale(source.at(MASTER));
+        IcnsWriter.write(size -> onMacGrid(source, size, scale), directory.resolve("icon.icns"));
         writeIconComposer(source.design(), directory.resolve("AppIcon.icon"));
 
         Path set = directory.resolve("AppIcon.appiconset");
         ArrayNode images = NODES.arrayNode();
         for (int points : List.of(16, 32, 128, 256, 512)) {
-            for (int scale = 1; scale <= 2; scale++) {
-                String name = "mac-" + points + (scale == 2 ? "@2x" : "") + ".png";
-                PngCodec.write(source.at(points * scale), set.resolve(name));
+            for (int density = 1; density <= 2; density++) {
+                String name = "mac-" + points + (density == 2 ? "@2x" : "") + ".png";
+                PngCodec.write(onMacGrid(source, points * density, scale), set.resolve(name));
                 images.addObject().put("filename", name).put("idiom", "mac")
-                        .put("scale", scale + "x").put("size", points + "x" + points);
+                        .put("scale", density + "x").put("size", points + "x" + points);
             }
         }
         writeContents(set, images);
+    }
+
+    /** How much the design must shrink to keep the margin. 1 if it already does, like most finished macOS icons. */
+    static double macScale(PixelImage master) {
+        return Math.min(1, (double) MAC_SHAPE / master.visibleExtent());
+    }
+
+    private static PixelImage onMacGrid(IconSource source, int size, double scale) {
+        int inner = 2 * (int) Math.ceil(size * scale / 2); // even, so that it can be centered exactly
+        return inner >= size ? source.at(size) : source.at(inner).centeredOn(size);
     }
 
     static void exportIos(IconSource source, Path directory) throws IOException {

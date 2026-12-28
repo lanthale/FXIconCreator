@@ -64,6 +64,11 @@ class ExportTest {
         assertPng(assets.resolve("MedTile.scale-400.png"), 600);
 
         assertPng(dir.resolve("osx/AppIcon.appiconset/mac-512@2x.png"), 1024);
+        Image mac = new Image(dir.resolve("osx/AppIcon.appiconset/mac-512@2x.png").toUri().toString());
+        assertEquals(0, mac.getPixelReader().getArgb(98, 512) >>> 24);
+        assertEquals(255, mac.getPixelReader().getArgb(102, 512) >>> 24);
+        Image windows = new Image(dir.resolve("win/msix/Assets/AppList.targetsize-256.png").toUri().toString());
+        assertEquals(255, windows.getPixelReader().getArgb(1, 128) >>> 24);
         for (String name : List.of("light", "dark", "tinted")) {
             assertPng(dir.resolve("ios/AppIcon.appiconset/ios-" + name + ".png"), 1024);
         }
@@ -84,6 +89,24 @@ class ExportTest {
         assertFalse(image.isError(), file.toString());
         assertEquals(size, image.getWidth(), file.toString());
         assertEquals(size, image.getHeight(), file.toString());
+    }
+
+    @Test
+    void macMarginIsOnlyAddedWhereItIsMissing() {
+        assertEquals(824 / 1024.0, AppleExporter.macScale(square(0, 1024)));
+        assertEquals(1, AppleExporter.macScale(square(100, 924)));
+        assertEquals(1, AppleExporter.macScale(square(300, 700)));
+        assertEquals(824 / 1024.0, AppleExporter.macScale(square(0, 500))); // off center, touches the edge
+        assertEquals(1, AppleExporter.macScale(new PixelImage(1024, new int[1024 * 1024])));
+    }
+
+    private static PixelImage square(int from, int to) {
+        int[] argb = new int[1024 * 1024];
+        java.util.Arrays.fill(argb, 0x40000000); // a soft shadow does not count
+        for (int y = from; y < to; y++) {
+            java.util.Arrays.fill(argb, y * 1024 + from, y * 1024 + to, 0xFFFF0000);
+        }
+        return new PixelImage(1024, argb);
     }
 
     @Test
