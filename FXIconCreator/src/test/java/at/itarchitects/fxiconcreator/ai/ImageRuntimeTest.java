@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -52,7 +53,7 @@ class ImageRuntimeTest {
                 Files.writeString(Path.of(args.get(args.indexOf("--output") + 1)), prompt + Files.readString(input));
                 """), new ModelStore(dir));
         List<Double> progress = new ArrayList<>();
-        Drawing base = new Drawing("PNG".getBytes(), "Eule", Style.FLAT, 1, Drawing.DRAFT);
+        Drawing base = new Drawing("PNG".getBytes(), "Eule", Style.ILLUSTRATION, Map.of(), 1, Drawing.DRAFT);
         Drawing changed = service.change(base, "grün, \"schön\"", 2, progress::add).get();
         assertArrayEquals("grün, \"schön\"PNG".getBytes("UTF-8"), changed.png());
         assertEquals("Eule, grün, \"schön\"", changed.description());
@@ -66,7 +67,7 @@ class ImageRuntimeTest {
         CreativeService service = new CreativeService(
                 runtime("System.err.println(\"[E] out of memory --- a.cpp:12\"); System.exit(1);"), new ModelStore(dir));
         ExecutionException e = assertThrows(ExecutionException.class,
-                () -> service.draw("x", Style.FLAT, 1, p -> { }).get());
+                () -> service.draw("x", Style.ILLUSTRATION, Map.of(), 1, p -> { }).get());
         assertEquals("out of memory", e.getCause().getMessage());
     }
 
@@ -96,7 +97,7 @@ class ImageRuntimeTest {
                 Thread.sleep(50000);
                 """), new ModelStore(dir));
         CompletableFuture<Void> started = new CompletableFuture<>();
-        CompletableFuture<Drawing> drawing = service.draw("x", Style.FLAT, 1, p -> started.complete(null));
+        CompletableFuture<Drawing> drawing = service.draw("x", Style.ILLUSTRATION, Map.of(), 1, p -> started.complete(null));
         started.get(30, TimeUnit.SECONDS);
         service.stop();
         assertThrows(ExecutionException.class, () -> drawing.get(5, TimeUnit.SECONDS));

@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import javafx.scene.image.Image;
+import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -131,7 +132,7 @@ class DesignRendererTest {
     @Test
     void scaledBitmapKeepsFineDetails() {
         // A 1 px checkerboard has to become an even gray, not one of its two colors.
-        javafx.scene.image.WritableImage board = new javafx.scene.image.WritableImage(1024, 1024);
+        WritableImage board = new WritableImage(1024, 1024);
         for (int y = 0; y < 1024; y++) {
             for (int x = 0; x < 1024; x++) {
                 board.getPixelWriter().setColor(x, y, (x + y) % 2 == 0 ? Color.BLACK : Color.WHITE);
@@ -155,5 +156,68 @@ class DesignRendererTest {
         PixelImage square = DesignRenderer.render(design.withBackground(
                 design.background().withShape(BackgroundShape.SQUARE)), 1024);
         assertEquals(255, pixel(square, 0, 0) >>> 24); // iOS rounds the corners itself
+    }
+
+    @Test
+    void symbolGetsTheColorsAndTheMarginOfTheApp() {
+        // A small symbol in a corner, on a black that is not quite pure.
+        WritableImage drawing = new WritableImage(200, 200);
+        for (int i = 0; i < 200 * 200; i++) {
+            boolean symbol = i % 200 >= 10 && i % 200 < 60 && i / 200 >= 120 && i / 200 < 170;
+            drawing.getPixelWriter().setArgb(i % 200, i / 200, symbol ? 0xFFFAFAFA : 0xFF080808);
+        }
+        Background background = Palette.TEAL.background(BackgroundShape.ROUNDED);
+        PixelImage image = DesignRenderer.render(IconDesign.ofSymbol(drawing, background, null, List.of()), 1000);
+        PixelImage empty = DesignRenderer.render(new IconDesign(background, List.of()), 1000);
+        assertEquals(0xFFFFFFFF, pixel(image, 0.5, 0.5));
+        assertEquals(0xFFFFFFFF, pixel(image, 0.22, 0.5));
+        assertEquals(0xFFFFFFFF, pixel(image, 0.5, 0.78));
+        assertEquals(pixel(empty, 0.17, 0.5), pixel(image, 0.17, 0.5)); // black has disappeared
+        assertEquals(0, pixel(image, 0, 0) >>> 24);
+
+        IconDesign black = IconDesign.ofSymbol(new WritableImage(64, 64), background, null, List.of());
+        assertEquals(pixel(empty, 0.5, 0.5), pixel(DesignRenderer.render(black, 1000), 0.5, 0.5));
+    }
+
+    @Test
+    void symbolsGetTheColorsOfTheUser() {
+        WritableImage drawing = new WritableImage(100, 100);
+        for (int y = 0; y < 100; y++) {
+            for (int x = 0; x < 100; x++) {
+                drawing.getPixelWriter().setColor(x, y, x < 50 ? Color.WHITE : Color.web("#b8ad68")); // a dull yellow
+            }
+        }
+        Color yellow = Color.web("#efc84a");
+        Background white = ColorNames.background(Palette.BLUE.background(BackgroundShape.SQUARE), "white").orElseThrow();
+        PixelImage image = DesignRenderer.render(IconDesign.ofSymbol(drawing, white, null, List.of(yellow, Color.RED)), 1000);
+        assertEquals(0xFF24262C, pixel(image, 0.3, 0.5)); // white would be invisible
+        assertEquals(0xFFEFC84A, pixel(image, 0.7, 0.5));
+        image = DesignRenderer.render(IconDesign.ofSymbol(drawing, white, Color.RED, List.of()), 1000);
+        assertEquals(0xFFFF0000, pixel(image, 0.3, 0.5));
+    }
+
+    @Test
+    void understandsColors() {
+        Background blue = Palette.BLUE.background(BackgroundShape.CIRCLE);
+        Background red = ColorNames.background(blue, "Dark red").orElseThrow();
+        assertEquals(BackgroundShape.CIRCLE, red.shape());
+        assertTrue(red.start().getRed() > 2 * red.start().getBlue() && red.start().getBrightness() < 0.6);
+        assertTrue(ColorNames.background(blue, "darker").orElseThrow().start().getBrightness() < blue.start().getBrightness());
+        Background gradient = ColorNames.background(blue, "blue to green").orElseThrow();
+        assertTrue(gradient.start().getBlue() > gradient.start().getGreen());
+        assertTrue(gradient.end().getGreen() > gradient.end().getBlue());
+        assertEquals(Color.SALMON, ColorNames.find("salmon").orElseThrow());
+        assertEquals(Color.web("#123456"), ColorNames.find("#123456").orElseThrow());
+        assertTrue(ColorNames.find("thicker").isEmpty());
+        assertTrue(ColorNames.find("").isEmpty());
+    }
+
+    @Test
+    void whiteIsReadableOnEveryPalette() {
+        for (Palette palette : Palette.values()) {
+            Background b = palette.background(BackgroundShape.SQUARE);
+            assertTrue(IconDesign.contrast(Color.WHITE, b.start()) > 2.8, palette.name());
+            assertTrue(IconDesign.contrast(Color.WHITE, b.end()) > 4.5, palette.name());
+        }
     }
 }

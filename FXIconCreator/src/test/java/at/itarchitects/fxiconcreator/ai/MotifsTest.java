@@ -2,10 +2,13 @@ package at.itarchitects.fxiconcreator.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import at.itarchitects.fxiconcreator.ai.Drawing.Style;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class MotifsTest {
@@ -21,10 +24,11 @@ class MotifsTest {
     }
 
     @Test
-    void leavesVisibleThingsAlone() throws Exception {
-        assertEquals(List.of(), suggest("Eule, die ein Buch liest", "A dove reading a book.\nthing [end of text]\n\n"));
-        assertEquals(List.of(), suggest("yellow teapot", "Yellow teacup on a dark blue background. thing"));
-        assertEquals(2, prompts.size());
+    void translatesVisibleThings() throws Exception {
+        assertEquals(List.of("An owl reading a book"), suggest("Eule, die ein Buch liest", "An owl reading a book.\nthing [end of text]\n\n"));
+        assertEquals(List.of("Yellow teapot"), suggest("yellow teapot", "Yellow teapot. thing"));
+        assertEquals(List.of("yellow teapot"), suggest("yellow teapot", "Sorry"));
+        assertEquals(3, prompts.size());
     }
 
     @Test
@@ -49,6 +53,16 @@ class MotifsTest {
     void takesUnsuitableOnesRatherThanNone() throws Exception {
         String answer = "a pencil drawing a red icon";
         assertEquals(List.of(answer), suggest("icon app", "Icon app\npurpose", answer, answer, answer));
+    }
+
+    @Test
+    void symbolsGetNoBackgroundColor() {
+        for (String text : List.of("An owl, lilac background", "An owl on a dark blue background", "An owl with a white background")) {
+            assertTrue(Style.SYMBOL.prompt(text, Map.of()).contains("sign: An owl. Every"), Style.SYMBOL.prompt(text, Map.of()));
+            assertTrue(Style.ILLUSTRATION.prompt(text, Map.of()).contains(text));
+        }
+        assertTrue(Style.LINES.prompt("Eule, lila Hintergrund", Map.of()).contains("sign: Eule. Every"));
+        assertTrue(Style.SYMBOL.prompt("a mountain in the back, a tree", Map.of()).contains("a mountain in the back, a tree"));
     }
 
     @Test

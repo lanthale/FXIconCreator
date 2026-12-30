@@ -5,15 +5,21 @@ import at.itarchitects.fxiconcreator.ai.CreativeService.Reason;
 import at.itarchitects.fxiconcreator.ai.CreativeService.Status;
 import at.itarchitects.fxiconcreator.ai.Drawing;
 import at.itarchitects.fxiconcreator.ai.Drawing.Style;
+import at.itarchitects.fxiconcreator.ai.Wish;
+import at.itarchitects.fxiconcreator.design.ColorNames;
 import at.itarchitects.fxiconcreator.design.DesignRenderer;
 import at.itarchitects.fxiconcreator.design.IconDesign;
+import at.itarchitects.fxiconcreator.design.IconDesign.Background;
 import at.itarchitects.fxiconcreator.design.IconDesign.BackgroundShape;
+import at.itarchitects.fxiconcreator.design.Palette;
 import at.itarchitects.fxiconcreator.export.PngCodec;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -46,6 +52,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.util.StringConverter;
 
 /**
@@ -56,11 +63,19 @@ final class CreativePane extends VBox {
 
     private static final Logger LOG = Logger.getLogger(CreativePane.class.getName());
     private static final String TRY_ANYWAY = "AI_Try_Anyway";
-    private static final String STYLE = "AI_Style";
+    private static final String STYLE = "AI_Look";
     private static final String SHAPE = "AI_Shape";
+    private static final String COLOR = "AI_Color";
     private static final int PROPOSALS = 3;
     private static final List<BackgroundShape> SHAPES =
             List.of(BackgroundShape.ROUNDED, BackgroundShape.SQUARE, BackgroundShape.CIRCLE);
+
+    /**
+     * @param background a color the user has asked for, or null for the one from the list
+     * @param symbol likewise, or null for white, or dark on a light background
+     */
+    private record Proposal(Drawing drawing, Background background, Color symbol) {
+    }
 
     private final Preferences preferences;
     private final Optional<CreativeService> service;
@@ -78,6 +93,7 @@ final class CreativePane extends VBox {
     private final ProgressBar progressBar = new ProgressBar();
     private final ComboBox<Style> styleBox;
     private final ComboBox<BackgroundShape> shapeBox;
+    private final ComboBox<Palette> colorBox;
     private Status status;
     /** Answers that belong to an older task are ignored. */
     private int task;
@@ -110,6 +126,12 @@ final class CreativePane extends VBox {
         styleBox = choice(STYLE, List.of(Style.values()), "ai.style.");
         shapeBox = choice(SHAPE, SHAPES, "shape.");
         shapeBox.valueProperty().addListener((o, old, shape) -> showDrawings());
+        colorBox = choice(COLOR, List.of(Palette.values()), "color.");
+        colorBox.valueProperty().addListener((o, old, color) -> {
+            proposals.getChildren().forEach(b -> b.setUserData(
+                    new Proposal(proposal(b).drawing(), null, proposal(b).symbol())));
+            showDrawings();
+        });
         getChildren().addAll(header, message, body);
     }
 
@@ -189,6 +211,9 @@ final class CreativePane extends VBox {
         if (hasMotifs()) {
             actions.getChildren().add(button("ai.motifs.change", this::showMotifs));
         }
+        VBox colors = new VBox(4, new Label(Messages.get("ai.color")), colorBox);
+        colors.visibleProperty().bind(styleBox.valueProperty().map(Style::isSymbol));
+        choices.getChildren().add(colors);
         show("", requestField, hint, choices, actions);
         Drawing selected = selected();
         if (selected != null) {
@@ -217,7 +242,7 @@ final class CreativePane extends VBox {
         })), done -> check());
     }
 
-    /** Draws what is visible at once. For ideas such as "password manager" it first proposes motifs. */
+    /** Proposes motifs first, or shows the translation. Only an English description of a picture is drawn at once. */
     private void draw() {
         if (requestField.getText().isBlank()) {
             return;
@@ -226,17 +251,22 @@ final class CreativePane extends VBox {
         work(Messages.get("ai.thinking"));
         run(service.orElseThrow().suggest(idea).exceptionally(e -> {
             LOG.log(Level.WARNING, "No motifs, so the text is drawn as it is", e);
-            return List.of();
+            return List.of(idea);
         }), motifs -> {
             for (int i = 0; i < PROPOSALS; i++) {
                 motifFields.get(i).setText(i < motifs.size() ? motifs.get(i) : "");
             }
-            if (motifs.isEmpty()) {
-                drawIdea();
+            if (motifs.size() == 1 && plain(motifs.getFirst()).equals(plain(idea))) {
+                drawMotifs();
             } else {
                 showMotifs();
             }
         });
+    }
+
+    /** Without the differences that a translation from English to English makes. */
+    private static String plain(String text) {
+        return text.toLowerCase(Locale.ROOT).replaceAll("^(an?|the) |[^\\p{L}\\d]", "");
     }
 
     private boolean hasMotifs() {
@@ -257,7 +287,7 @@ final class CreativePane extends VBox {
     private void drawMotifs() {
         List<String> motifs = motifFields.stream().map(f -> f.getText().strip()).filter(t -> !t.isEmpty()).toList();
         if (!motifs.isEmpty()) {
-            propose(motifs);
+            propose(motifs.size() == 1 ? Collections.nCopies(PROPOSALS, motifs.getFirst()) : motifs);
         }
     }
 
@@ -273,7 +303,7 @@ final class CreativePane extends VBox {
     /** One picture after the other needs less memory than all at once, and the first one shows up early. */
     private void propose(List<String> descriptions, int index) {
         work(Messages.get("ai.working", index + 1, descriptions.size()));
-        run(service.orElseThrow().draw(descriptions.get(index), styleBox.getValue(), seed(), progress()), drawing -> {
+        run(service.orElseThrow().draw(descriptions.get(index), styleBox.getValue(), Map.of(), seed(), progress()), drawing -> {
             add(drawing);
             if (index + 1 < descriptions.size()) {
                 propose(descriptions, index + 1);
@@ -287,11 +317,56 @@ final class CreativePane extends VBox {
         Drawing base = selected();
         if (base != null && !changeField.getText().isBlank()) {
             work(Messages.get("ai.changing"));
-            run(service.orElseThrow().change(base, changeField.getText().strip(), seed(), progress()), drawing -> {
+            String wish = changeField.getText().strip();
+            if (base.style().isSymbol()) {
+                run(service.orElseThrow().understand(base, wish), this::fulfill);
+                return;
+            }
+            run(service.orElseThrow().change(base, wish, seed(), progress()), drawing -> {
                 changeField.clear();
                 replace(drawing);
             });
         }
+    }
+
+    /** Sets the colors at once and has the symbol drawn again if it should look different. */
+    private void fulfill(Wish wish) {
+        Proposal old = selectedProposal();
+        Drawing base = old.drawing();
+        Optional<Background> background = wish.background().flatMap(w -> ColorNames.background(background(old), w));
+        Optional<Color> symbol = wish.symbol().flatMap(ColorNames::find);
+        String sign = wish.sign().orElse(base.description());
+        Map<String, String> parts = parts(base.parts(), wish, sign);
+        boolean redraw = wish.sign().isPresent() || !parts.equals(base.parts());
+        if (background.isEmpty() && symbol.isEmpty() && !redraw) {
+            showInput();
+            message.setText(Messages.get("ai.unclear"));
+            message.setManaged(true);
+            return;
+        }
+        Proposal colored = new Proposal(base, background.orElse(old.background()), symbol.orElse(old.symbol()));
+        replace(colored);
+        changeField.clear();
+        if (redraw) {
+            work(Messages.get("ai.changing"));
+            // The same seed keeps what the wish does not mention similar.
+            run(service.orElseThrow().draw(sign, base.style(), parts, base.seed(), progress()),
+                    drawing -> replace(new Proposal(drawing, colored.background(), colored.symbol())));
+        }
+    }
+
+    /** The colored parts after the wish: without those that have disappeared or became white again. */
+    private static Map<String, String> parts(Map<String, String> old, Wish wish, String sign) {
+        Map<String, String> parts = new LinkedHashMap<>(old);
+        parts.keySet().removeIf(part -> !sign.toLowerCase(Locale.ROOT).contains(part));
+        wish.parts().forEach((part, words) -> ColorNames.find(words).ifPresent(color -> {
+            parts.keySet().removeIf(p -> p.contains(part) || part.contains(p));
+            if (color.getSaturation() > 0.15) { // the drawing itself is black and white
+                parts.put(part, String.format("#%02x%02x%02x", Math.round(color.getRed() * 255),
+                        Math.round(color.getGreen() * 255), Math.round(color.getBlue() * 255)));
+            }
+        }));
+        return parts;
     }
 
     private void drawFull() {
@@ -328,52 +403,73 @@ final class CreativePane extends VBox {
         button.getStyleClass().setAll("variant");
         button.setOnAction(e -> {
             button.setSelected(true); // a second click must not deselect
-            listener.accept(design(drawing(button)));
+            listener.accept(design(proposal(button)));
             showInput();
         });
         proposals.getChildren().add(button);
-        set(button, drawing);
+        Proposal proposal = new Proposal(drawing, null, null);
+        set(button, proposal);
         if (proposals.getChildren().size() == 1) {
             button.setSelected(true);
-            listener.accept(design(drawing));
+            listener.accept(design(proposal));
         }
     }
 
     private void replace(Drawing drawing) {
-        set((ToggleButton) selection.getSelectedToggle(), drawing);
-        listener.accept(design(drawing));
+        Proposal old = selectedProposal();
+        replace(new Proposal(drawing, old.background(), old.symbol()));
+    }
+
+    private void replace(Proposal proposal) {
+        set((ToggleButton) selection.getSelectedToggle(), proposal);
+        listener.accept(design(proposal));
         showInput();
     }
 
-    private void set(ToggleButton button, Drawing drawing) {
-        ImageView view = new ImageView(DesignRenderer.renderImage(design(drawing), 176));
+    private void set(ToggleButton button, Proposal proposal) {
+        Drawing drawing = proposal.drawing();
+        ImageView view = new ImageView(DesignRenderer.renderImage(design(proposal), 176));
         view.setFitWidth(88);
         view.setFitHeight(88);
         button.setGraphic(view);
         button.setAccessibleText(drawing.description());
         button.setTooltip(new Tooltip(drawing.description()));
-        button.setUserData(drawing);
+        button.setUserData(proposal);
     }
 
     /** Applies another shape to the drawings that are already there. */
     private void showDrawings() {
-        proposals.getChildren().forEach(b -> set((ToggleButton) b, drawing(b)));
+        proposals.getChildren().forEach(b -> set((ToggleButton) b, proposal(b)));
         if (selected() != null) {
-            listener.accept(design(selected()));
+            listener.accept(design(selectedProposal()));
         }
     }
 
     private Drawing selected() {
+        Proposal proposal = selectedProposal();
+        return proposal == null ? null : proposal.drawing();
+    }
+
+    private Proposal selectedProposal() {
         return proposals.getChildren().stream().filter(b -> ((ToggleButton) b).isSelected())
-                .map(CreativePane::drawing).findFirst().orElse(null);
+                .map(CreativePane::proposal).findFirst().orElse(null);
     }
 
-    private static Drawing drawing(Node button) {
-        return (Drawing) button.getUserData();
+    private static Proposal proposal(Node button) {
+        return (Proposal) button.getUserData();
     }
 
-    private IconDesign design(Drawing drawing) {
-        return IconDesign.ofPicture(image(drawing), shapeBox.getValue());
+    private IconDesign design(Proposal proposal) {
+        Drawing drawing = proposal.drawing();
+        return drawing.style().isSymbol()
+                ? IconDesign.ofSymbol(image(drawing), background(proposal), proposal.symbol(),
+                        drawing.parts().values().stream().map(Color::web).toList())
+                : IconDesign.ofPicture(image(drawing), shapeBox.getValue());
+    }
+
+    private Background background(Proposal proposal) {
+        return proposal.background() == null ? colorBox.getValue().background(shapeBox.getValue())
+                : proposal.background().withShape(shapeBox.getValue());
     }
 
     private static Image image(Drawing drawing) {

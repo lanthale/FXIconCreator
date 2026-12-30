@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -100,8 +101,8 @@ public final class CreativeService {
     }
 
     /**
-     * Thinks up motifs for an idea such as "password manager". The list is empty if the idea already describes
-     * something visible.
+     * Thinks up three motifs for an idea such as "password manager". For an idea that already describes something
+     * visible there is only one, its English translation.
      */
     public CompletableFuture<List<String>> suggest(String idea) {
         return submit(() -> Motifs.suggest(idea, this::write));
@@ -120,22 +121,29 @@ public final class CreativeService {
         }
     }
 
-    public CompletableFuture<Drawing> draw(String description, Style style, long seed, DoubleConsumer progress) {
-        return submit(() -> new Drawing(run(style.prompt(description), seed, Drawing.DRAFT, DRAW, null, progress),
-                description, style, seed, Drawing.DRAFT));
+    /** @param parts see {@link Drawing#parts} */
+    public CompletableFuture<Drawing> draw(String description, Style style, Map<String, String> parts, long seed,
+            DoubleConsumer progress) {
+        return submit(() -> new Drawing(run(style.prompt(description, parts), seed, Drawing.DRAFT, DRAW, null, progress),
+                description, style, parts, seed, Drawing.DRAFT));
     }
 
-    /** Changes a drawing as told, for example "make the background green". */
+    /** Finds out what should change in a symbol. */
+    public CompletableFuture<Wish> understand(Drawing symbol, String wish) {
+        return submit(() -> Wish.read(symbol.sign(), wish, this::write));
+    }
+
+    /** Changes an illustration as told, for example "make the background green". */
     public CompletableFuture<Drawing> change(Drawing base, String wish, long seed, DoubleConsumer progress) {
         return submit(() -> new Drawing(run(wish, seed, Drawing.DRAFT, CHANGE, base.png(), progress),
-                base.description() + ", " + wish, base.style(), seed, Drawing.DRAFT));
+                base.description() + ", " + wish, base.style(), base.parts(), seed, Drawing.DRAFT));
     }
 
     /** @param enlarged the draft, already scaled to the full size, as PNG */
     public CompletableFuture<Drawing> refine(Drawing draft, byte[] enlarged, DoubleConsumer progress) {
-        return submit(() -> new Drawing(run(draft.style().prompt(draft.description()), draft.seed(), Drawing.FULL,
+        return submit(() -> new Drawing(run(draft.style().prompt(draft.description(), draft.parts()), draft.seed(), Drawing.FULL,
                 ENLARGE, enlarged, progress),
-                draft.description(), draft.style(), draft.seed(), Drawing.FULL));
+                draft.description(), draft.style(), draft.parts(), draft.seed(), Drawing.FULL));
     }
 
     /**
